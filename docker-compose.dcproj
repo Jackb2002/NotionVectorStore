@@ -9,6 +9,15 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="docker-compose.yml" />
+    <None Include="docker-compose.override.yml" />
     <None Include=".env" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="NotionVectorStore.McpServer\NotionVectorStore.McpServer.csproj">
+      <DockerLaunchAction>None</DockerLaunchAction>
+    </ProjectReference>
+    <ProjectReference Include="NotionVectorStore.Ingest\NotionVectorStore.Ingest.csproj">
+      <DockerLaunchAction>None</DockerLaunchAction>
+    </ProjectReference>
   </ItemGroup>
 </Project>
