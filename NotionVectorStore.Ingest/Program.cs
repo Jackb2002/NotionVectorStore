@@ -5,6 +5,8 @@ using NotionVectorStore.Ingest;
 
 var builder = Host.CreateApplicationBuilder(args);
 
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+
 builder.Services.AddHttpClient<INotionClient, NotionApiClient>(client =>
 {
     client.BaseAddress = new Uri("https://api.notion.com");

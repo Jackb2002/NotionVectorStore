@@ -16,7 +16,7 @@ builder.Services.AddHttpClient<IVectorStore, QdrantVectorStore>(client =>
 
 builder.Services
     .AddMcpServer()
-    .WithHttpTransport()
+    .WithHttpTransport(options => options.Stateless = true)
     .WithTools<SearchNotionTool>();
 
 var app = builder.Build();

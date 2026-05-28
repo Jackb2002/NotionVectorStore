@@ -24,10 +24,12 @@ public class IngestPipeline(
         {
             logger.LogInformation("Syncing database {DatabaseId}", dbId);
             var pages = await notionClient.QueryDatabaseAsync(dbId, cancellationToken);
-            logger.LogInformation("Found {Count} pages", pages.Count);
+            logger.LogInformation("Found {Count} pages in database", pages.Count);
 
-            foreach (var page in pages)
+            for (var i = 0; i < pages.Count; i++)
             {
+                var page = pages[i];
+                logger.LogInformation("[{Current}/{Total}] {PageTitle}", i + 1, pages.Count, page.Title);
                 await IngestPageAsync(page, useContentOnly: false, cancellationToken);
                 processedPageIds.Add(page.Id);
             }
@@ -39,8 +41,10 @@ public class IngestPipeline(
             var pages = await notionClient.GetDescendantPagesAsync(rootId, cancellationToken);
             logger.LogInformation("Found {Count} pages in tree", pages.Count);
 
-            foreach (var page in pages)
+            for (var i = 0; i < pages.Count; i++)
             {
+                var page = pages[i];
+                logger.LogInformation("[{Current}/{Total}] {PageTitle}", i + 1, pages.Count, page.Title);
                 await IngestPageAsync(page, useContentOnly: true, cancellationToken);
                 processedPageIds.Add(page.Id);
             }
@@ -61,7 +65,7 @@ public class IngestPipeline(
         var stored = await vectorStore.GetPageLastEditedAsync(Collection, page.Id, cancellationToken);
         if (stored.HasValue && stored.Value >= page.LastEditedTime)
         {
-            logger.LogDebug("Skipping unchanged page {PageTitle}", page.Title);
+            logger.LogInformation("  → skipped (unchanged)", page.Title);
             return;
         }
 
@@ -92,6 +96,6 @@ public class IngestPipeline(
         }
 
         await vectorStore.UpsertAsync(Collection, points, cancellationToken);
-        logger.LogInformation("Ingested {PageTitle} ({ChunkCount} chunks)", page.Title, chunks.Count);
+        logger.LogInformation("  → ingested ({ChunkCount} chunks)", chunks.Count);
     }
 }

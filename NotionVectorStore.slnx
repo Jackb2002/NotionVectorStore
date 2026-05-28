@@ -1,5 +1,7 @@
 <Solution>
-  <Project Path="docker-compose.dcproj" />
+  <Project Path="docker-compose.dcproj">
+    <Build />
+  </Project>
   <Project Path="NotionVectorStore.Core.Tests/NotionVectorStore.Core.Tests.csproj" />
   <Project Path="NotionVectorStore.Core/NotionVectorStore.Core.csproj" />
   <Project Path="NotionVectorStore.Ingest.Tests/NotionVectorStore.Ingest.Tests.csproj" />
