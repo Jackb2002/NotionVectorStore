@@ -156,7 +156,7 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
     private record NotionPageResult(
         [property: JsonPropertyName("id")] string Id,
         [property: JsonPropertyName("properties")] Dictionary<string, NotionProperty> Properties,
-        [property: JsonPropertyName("last_edited_time")] DateTimeOffset LastEditedTime);
+        [property: JsonPropertyName("last_edited_time")] [property: JsonRequired] DateTimeOffset LastEditedTime);
 
     private record NotionProperty(
         [property: JsonPropertyName("title")] List<NotionRichText>? Title);

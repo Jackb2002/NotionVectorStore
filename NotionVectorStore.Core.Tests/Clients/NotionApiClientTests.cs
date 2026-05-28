@@ -34,6 +34,7 @@ public class NotionApiClientTests
         pages.Should().ContainSingle();
         pages[0].Id.Should().Be("page-abc");
         pages[0].Title.Should().Be("My Page");
+        pages[0].LastEditedTime.Should().Be(DateTimeOffset.Parse("2026-05-01T12:00:00.000Z"));
     }
 
     [Fact]
@@ -273,33 +274,6 @@ public class NotionApiClientTests
         pages[2].Id.Should().Be("grandchild-id");
         pages[2].Title.Should().Be("Grandchild Page");
         pages[2].LastEditedTime.Should().Be(DateTimeOffset.Parse("2026-05-03T10:00:00.000Z"));
-    }
-
-    [Fact]
-    public async Task QueryDatabaseAsync_ReturnsLastEditedTime()
-    {
-        var json = """
-            {
-              "results": [
-                {
-                  "id": "page-abc",
-                  "last_edited_time": "2026-05-01T12:00:00.000Z",
-                  "properties": {
-                    "Name": { "title": [{"plain_text": "My Page"}] }
-                  }
-                }
-              ],
-              "has_more": false,
-              "next_cursor": null
-            }
-            """;
-        var handler = new FakeHttpMessageHandler(json);
-        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.notion.com") };
-        var client = new NotionApiClient(httpClient);
-
-        var pages = await client.QueryDatabaseAsync("db-1");
-
-        pages[0].LastEditedTime.Should().Be(DateTimeOffset.Parse("2026-05-01T12:00:00.000Z"));
     }
 
     [Fact]
