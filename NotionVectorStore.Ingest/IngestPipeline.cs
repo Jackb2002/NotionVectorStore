@@ -1,0 +1,57 @@
+using Microsoft.Extensions.Logging;
+using NotionVectorStore.Core.Chunking;
+using NotionVectorStore.Core.Interfaces;
+using NotionVectorStore.Core.Models;
+
+namespace NotionVectorStore.Ingest;
+
+public class IngestPipeline(
+    INotionClient notionClient,
+    IEmbeddingClient embeddingClient,
+    IVectorStore vectorStore,
+    TextChunker chunker,
+    ILogger<IngestPipeline> logger)
+{
+    private const string Collection = "notion_chunks";
+    private const int VectorSize = 768;
+
+    public async Task RunAsync(IEnumerable<string> databaseIds, CancellationToken cancellationToken = default)
+    {
+        await vectorStore.EnsureCollectionAsync(Collection, VectorSize, cancellationToken);
+
+        foreach (var dbId in databaseIds)
+        {
+            logger.LogInformation("Syncing database {DatabaseId}", dbId);
+            var pages = await notionClient.QueryDatabaseAsync(dbId, cancellationToken);
+            logger.LogInformation("Found {Count} pages", pages.Count);
+
+            foreach (var page in pages)
+                await IngestPageAsync(page, cancellationToken);
+        }
+    }
+
+    private async Task IngestPageAsync(NotionPage page, CancellationToken cancellationToken)
+    {
+        var blocks = await notionClient.GetAllBlocksAsync(page.Id, cancellationToken);
+        var text = string.Join("\n", blocks.Select(b => b.Text).Where(t => !string.IsNullOrWhiteSpace(t)));
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            logger.LogDebug("Skipping empty page {PageId}", page.Id);
+            return;
+        }
+
+        var chunks = chunker.Chunk(text);
+        var now = DateTimeOffset.UtcNow;
+        var points = new List<VectorPoint>(chunks.Count);
+
+        for (var i = 0; i < chunks.Count; i++)
+        {
+            var embedding = await embeddingClient.EmbedAsync(chunks[i], cancellationToken);
+            points.Add(new VectorPoint(Guid.NewGuid(), embedding, new ChunkMetadata(page.Id, page.Title, i, chunks[i], now)));
+        }
+
+        await vectorStore.UpsertAsync(Collection, points, cancellationToken);
+        logger.LogInformation("Ingested {PageTitle} ({ChunkCount} chunks)", page.Title, chunks.Count);
+    }
+}
