@@ -10,12 +10,12 @@ public class IngestPipeline(
     IEmbeddingClient embeddingClient,
     IVectorStore vectorStore,
     TextChunker chunker,
-    ILogger<IngestPipeline> logger)
+    ILogger<IngestPipeline> logger) : IngestPipelineBase
 {
     private const string Collection = "notion_chunks";
     private const int VectorSize = 768;
 
-    public async Task RunAsync(IEnumerable<string> databaseIds, CancellationToken cancellationToken = default)
+    public override async Task RunAsync(IEnumerable<string> databaseIds, CancellationToken cancellationToken = default)
     {
         await vectorStore.EnsureCollectionAsync(Collection, VectorSize, cancellationToken);
 
