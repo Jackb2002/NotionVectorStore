@@ -16,8 +16,5 @@
     <ProjectReference Include="NotionVectorStore.McpServer\NotionVectorStore.McpServer.csproj">
       <DockerLaunchAction>StartDebugging</DockerLaunchAction>
     </ProjectReference>
-    <ProjectReference Include="NotionVectorStore.Ingest\NotionVectorStore.Ingest.csproj">
-      <DockerLaunchAction>None</DockerLaunchAction>
-    </ProjectReference>
   </ItemGroup>
 </Project>
