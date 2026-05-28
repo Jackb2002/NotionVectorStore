@@ -23,6 +23,8 @@ public class WorkerTests
 
         var worker = new Worker(pipeline, config, new NullLogger<Worker>(), lifetime);
         await worker.StartAsync(CancellationToken.None);
+        // Wait for ExecuteAsync to complete before asserting — BackgroundService runs on a background thread
+        await (worker.ExecuteTask ?? Task.CompletedTask);
         await worker.StopAsync(CancellationToken.None);
 
         await pipeline.Received(1).RunAsync(

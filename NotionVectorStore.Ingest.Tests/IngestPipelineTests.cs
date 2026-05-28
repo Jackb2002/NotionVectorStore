@@ -136,6 +136,7 @@ public class IngestPipelineTests
 
         await _notion.DidNotReceive().GetAllBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
         await _store.DidNotReceive().UpsertAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<VectorPoint>>(), Arg.Any<CancellationToken>());
+        await _store.DidNotReceive().DeletePageAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
