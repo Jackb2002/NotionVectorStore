@@ -90,6 +90,7 @@ public class IngestPipelineTests
         capturedPoints![0].Metadata.PageTitle.Should().Be("Titled Page");
         capturedPoints![0].Metadata.ChunkIndex.Should().Be(0);
         capturedPoints![0].Metadata.Text.Should().Be("short text");
+        capturedPoints![0].Metadata.LastSynced.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(5));
     }
 
     [Fact]
