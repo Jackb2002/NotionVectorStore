@@ -63,10 +63,89 @@ public class QdrantVectorStore(HttpClient httpClient) : IVectorStore
         )).ToList();
     }
 
+    public async Task<DateTimeOffset?> GetPageLastEditedAsync(string collection, string pageId, CancellationToken cancellationToken = default)
+    {
+        var response = await httpClient.PostAsJsonAsync(
+            $"/collections/{collection}/points/scroll",
+            new
+            {
+                filter = new { must = new[] { new { key = "page_id", match = new { value = pageId } } } },
+                limit = 1,
+                with_payload = true,
+                with_vector = false
+            },
+            cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        var result = await response.Content.ReadFromJsonAsync<QdrantScrollResponse>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("Null scroll response from Qdrant");
+
+        var point = result.Result.Points.FirstOrDefault();
+        if (point is null) return null;
+
+        return point.Payload.TryGetValue("page_last_edited", out var el)
+            ? DateTimeOffset.Parse(el.GetString() ?? "")
+            : null;
+    }
+
+    public async Task DeletePageAsync(string collection, string pageId, CancellationToken cancellationToken = default)
+    {
+        var response = await httpClient.PostAsJsonAsync(
+            $"/collections/{collection}/points/delete",
+            new
+            {
+                filter = new { must = new[] { new { key = "page_id", match = new { value = pageId } } } }
+            },
+            cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<IReadOnlySet<string>> GetIndexedPageIdsAsync(string collection, CancellationToken cancellationToken = default)
+    {
+        var pageIds = new HashSet<string>();
+        string? offset = null;
+
+        while (true)
+        {
+            var response = await httpClient.PostAsJsonAsync(
+                $"/collections/{collection}/points/scroll",
+                new { limit = 1000, with_payload = new[] { "page_id" }, with_vector = false, offset },
+                cancellationToken);
+            response.EnsureSuccessStatusCode();
+
+            var result = await response.Content.ReadFromJsonAsync<QdrantScrollResponse>(cancellationToken: cancellationToken)
+                ?? throw new InvalidOperationException("Null scroll response from Qdrant");
+
+            foreach (var point in result.Result.Points)
+                if (point.Payload.TryGetValue("page_id", out var el) && el.GetString() is { } id)
+                    pageIds.Add(id);
+
+            var next = result.Result.NextPageOffset;
+            if (next is null || next.Value.ValueKind == System.Text.Json.JsonValueKind.Null)
+                break;
+
+            offset = next.Value.GetString();
+            if (offset is null) break;
+        }
+
+        return pageIds;
+    }
+
     private record QdrantSearchResponse(
         [property: JsonPropertyName("result")] List<QdrantScoredPoint> Result);
 
     private record QdrantScoredPoint(
         [property: JsonPropertyName("score")] double Score,
+        [property: JsonPropertyName("payload")] Dictionary<string, JsonElement> Payload);
+
+    private record QdrantScrollResponse(
+        [property: JsonPropertyName("result")] QdrantScrollResult Result);
+
+    private record QdrantScrollResult(
+        [property: JsonPropertyName("points")] List<QdrantScrollPoint> Points,
+        [property: JsonPropertyName("next_page_offset")] JsonElement? NextPageOffset);
+
+    private record QdrantScrollPoint(
+        [property: JsonPropertyName("id")] string Id,
         [property: JsonPropertyName("payload")] Dictionary<string, JsonElement> Payload);
 }

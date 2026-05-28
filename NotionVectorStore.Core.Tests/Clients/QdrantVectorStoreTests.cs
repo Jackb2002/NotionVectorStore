@@ -137,4 +137,82 @@ public class QdrantVectorStoreTests
         results[0].Text.Should().Be("relevant chunk");
         results[0].Score.Should().BeApproximately(0.91, 0.001);
     }
+
+    [Fact]
+    public async Task GetPageLastEditedAsync_ReturnsStoredTime_WhenPageExists()
+    {
+        var scrollJson = """
+            {
+              "result": {
+                "points": [
+                  {
+                    "id": "00000000-0000-0000-0000-000000000001",
+                    "payload": {
+                      "page_id": "page-1",
+                      "page_last_edited": "2026-05-01T12:00:00.0000000+00:00"
+                    }
+                  }
+                ],
+                "next_page_offset": null
+              }
+            }
+            """;
+        var requestBodies = new List<string>();
+        var handler = new SequencedFakeHandler(new[]
+        {
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(scrollJson, System.Text.Encoding.UTF8, "application/json")
+            }
+        }, requestBodies);
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:6333") };
+        var store = new QdrantVectorStore(httpClient);
+
+        var result = await store.GetPageLastEditedAsync("notion_chunks", "page-1");
+
+        result.Should().Be(new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero));
+        var body = JsonDocument.Parse(requestBodies[0]);
+        body.RootElement.GetProperty("filter").GetProperty("must")[0]
+            .GetProperty("match").GetProperty("value").GetString().Should().Be("page-1");
+    }
+
+    [Fact]
+    public async Task GetPageLastEditedAsync_ReturnsNull_WhenPageNotFound()
+    {
+        var scrollJson = """
+            {
+              "result": {
+                "points": [],
+                "next_page_offset": null
+              }
+            }
+            """;
+        var store = new QdrantVectorStore(MakeClient(scrollJson));
+
+        var result = await store.GetPageLastEditedAsync("notion_chunks", "missing-page");
+
+        result.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task DeletePageAsync_SendsFilterForPageId()
+    {
+        var requestBodies = new List<string>();
+        var handler = new SequencedFakeHandler(new[]
+        {
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"result":{"operation_id":2,"status":"completed"}}""",
+                    System.Text.Encoding.UTF8, "application/json")
+            }
+        }, requestBodies);
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:6333") };
+        var store = new QdrantVectorStore(httpClient);
+
+        await store.DeletePageAsync("notion_chunks", "page-to-delete");
+
+        var body = JsonDocument.Parse(requestBodies[0]);
+        body.RootElement.GetProperty("filter").GetProperty("must")[0]
+            .GetProperty("match").GetProperty("value").GetString().Should().Be("page-to-delete");
+    }
 }
