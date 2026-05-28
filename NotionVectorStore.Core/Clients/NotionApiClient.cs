@@ -48,7 +48,7 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
         {
             var url = cursor is null
                 ? $"/v1/blocks/{blockId}/children"
-                : $"/v1/blocks/{blockId}/children?start_cursor={cursor}";
+                : $"/v1/blocks/{blockId}/children?start_cursor={Uri.EscapeDataString(cursor)}";
 
             var response = await httpClient.GetAsync(url, cancellationToken);
             response.EnsureSuccessStatusCode();

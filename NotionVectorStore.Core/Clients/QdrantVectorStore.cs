@@ -39,7 +39,7 @@ public class QdrantVectorStore(HttpClient httpClient) : IVectorStore
             }).ToArray()
         };
 
-        var response = await httpClient.PutAsJsonAsync($"/collections/{collection}/points", payload, cancellationToken);
+        var response = await httpClient.PutAsJsonAsync($"/collections/{collection}/points?wait=true", payload, cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 

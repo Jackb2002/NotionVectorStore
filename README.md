@@ -34,6 +34,11 @@ docker compose up -d
 docker compose run --rm --profile ingest notion-ingest
 ```
 
+> **Note:** Each ingest run appends new vectors — it does not replace existing ones. To avoid duplicate results after re-indexing, delete the Qdrant volume first:
+> ```bash
+> docker compose down -v && docker compose up -d
+> ```
+
 **4. Configure Claude Code to use the MCP server**
 
 Add to your Claude Code MCP settings (`.claude/settings.json` or global `settings.json`):

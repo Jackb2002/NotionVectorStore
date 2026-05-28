@@ -23,8 +23,7 @@ public class WorkerTests
 
         var worker = new Worker(pipeline, config, new NullLogger<Worker>(), lifetime);
         await worker.StartAsync(CancellationToken.None);
-        // Give the background service a moment to execute
-        await Task.Delay(100);
+        await worker.StopAsync(CancellationToken.None);
 
         await pipeline.Received(1).RunAsync(
             Arg.Is<IEnumerable<string>>(ids => ids.SequenceEqual(new[] { "db-a", "db-b" })),

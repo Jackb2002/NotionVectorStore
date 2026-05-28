@@ -8,6 +8,8 @@ public sealed class SequencedFakeHandler(IReadOnlyList<HttpResponseMessage> resp
     {
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
         capturedBodies.Add(body);
+        if (_index >= responses.Count)
+            throw new InvalidOperationException($"Unexpected request #{_index + 1} — only {responses.Count} response(s) configured.");
         return responses[_index++];
     }
 }
