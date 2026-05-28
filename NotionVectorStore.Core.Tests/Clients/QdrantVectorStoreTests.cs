@@ -68,7 +68,7 @@ public class QdrantVectorStoreTests
         var store = new QdrantVectorStore(httpClient);
 
         var id = Guid.NewGuid();
-        var meta = new ChunkMetadata("pid", "My Page", 0, "chunk text", DateTimeOffset.UtcNow);
+        var meta = new ChunkMetadata("pid", "My Page", 0, "chunk text", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
         var point = new VectorPoint(id, new float[] { 0.1f, 0.2f }, meta);
 
         await store.UpsertAsync("notion_chunks", new[] { point });
@@ -78,6 +78,33 @@ public class QdrantVectorStoreTests
         firstPoint.GetProperty("id").GetString().Should().Be(id.ToString());
         firstPoint.GetProperty("payload").GetProperty("page_id").GetString().Should().Be("pid");
         firstPoint.GetProperty("payload").GetProperty("text").GetString().Should().Be("chunk text");
+    }
+
+    [Fact]
+    public async Task UpsertAsync_PayloadIncludesPageLastEdited()
+    {
+        var requestBodies = new List<string>();
+        var handler = new SequencedFakeHandler(new[]
+        {
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"result":{"operation_id":1,"status":"completed"}}""",
+                    System.Text.Encoding.UTF8, "application/json")
+            }
+        }, requestBodies);
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:6333") };
+        var store = new QdrantVectorStore(httpClient);
+
+        var lastEdited = new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero);
+        var meta = new ChunkMetadata("pid", "My Page", 0, "text", DateTimeOffset.UtcNow, lastEdited);
+        var point = new VectorPoint(Guid.NewGuid(), new float[] { 0.1f }, meta);
+
+        await store.UpsertAsync("notion_chunks", new[] { point });
+
+        var doc = JsonDocument.Parse(requestBodies[0]);
+        var payload = doc.RootElement.GetProperty("points")[0].GetProperty("payload");
+        payload.GetProperty("page_last_edited").GetString()
+            .Should().Be(lastEdited.ToString("O"));
     }
 
     [Fact]

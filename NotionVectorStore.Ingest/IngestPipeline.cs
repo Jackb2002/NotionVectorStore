@@ -60,7 +60,7 @@ public class IngestPipeline(
         for (var i = 0; i < chunks.Count; i++)
         {
             var embedding = await embeddingClient.EmbedAsync(chunks[i], cancellationToken);
-            points.Add(new VectorPoint(Guid.NewGuid(), embedding, new ChunkMetadata(page.Id, page.Title, i, chunks[i], now)));
+            points.Add(new VectorPoint(Guid.NewGuid(), embedding, new ChunkMetadata(page.Id, page.Title, i, chunks[i], now, page.LastEditedTime)));
         }
 
         await vectorStore.UpsertAsync(Collection, points, cancellationToken);

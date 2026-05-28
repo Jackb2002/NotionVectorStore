@@ -27,7 +27,7 @@ public class ModelTests
     public void ChunkMetadata_RoundTrips_Properties()
     {
         var ts = DateTimeOffset.UtcNow;
-        var meta = new ChunkMetadata("pid", "Page Title", 2, "chunk text", ts);
+        var meta = new ChunkMetadata("pid", "Page Title", 2, "chunk text", ts, ts);
         meta.PageId.Should().Be("pid");
         meta.PageTitle.Should().Be("Page Title");
         meta.ChunkIndex.Should().Be(2);
@@ -50,7 +50,7 @@ public class ModelTests
     {
         var id = Guid.NewGuid();
         var vector = new float[] { 0.1f, 0.2f };
-        var meta = new ChunkMetadata("p", "T", 0, "t", DateTimeOffset.UtcNow);
+        var meta = new ChunkMetadata("p", "T", 0, "t", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
         var point = new VectorPoint(id, vector, meta);
         point.Id.Should().Be(id);
         point.Vector.Should().BeEquivalentTo(vector);

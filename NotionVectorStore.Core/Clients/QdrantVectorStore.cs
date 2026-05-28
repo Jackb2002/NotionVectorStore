@@ -34,7 +34,8 @@ public class QdrantVectorStore(HttpClient httpClient) : IVectorStore
                     page_title = p.Metadata.PageTitle,
                     chunk_index = p.Metadata.ChunkIndex,
                     text = p.Metadata.Text,
-                    last_synced = p.Metadata.LastSynced.ToString("O")
+                    last_synced = p.Metadata.LastSynced.ToString("O"),
+                    page_last_edited = p.Metadata.PageLastEdited.ToString("O")
                 }
             }).ToArray()
         };

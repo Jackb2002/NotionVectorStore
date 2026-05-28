@@ -5,4 +5,5 @@ public record ChunkMetadata(
     string PageTitle,
     int ChunkIndex,
     string Text,
-    DateTimeOffset LastSynced);
+    DateTimeOffset LastSynced,
+    DateTimeOffset PageLastEdited);
