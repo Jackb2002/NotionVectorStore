@@ -34,7 +34,7 @@ public class IngestPipelineTests
     {
         _notion.QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<NotionPage>>(
-                [new NotionPage("p1", "Empty Page")]));
+                [new NotionPage("p1", "Empty Page", DateTimeOffset.UtcNow)]));
         _notion.GetAllBlocksAsync("p1", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<NotionBlock>>(
                 [new NotionBlock("b1", "paragraph", "   ", false)]));
@@ -49,7 +49,7 @@ public class IngestPipelineTests
     {
         _notion.QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<NotionPage>>(
-                [new NotionPage("p1", "My Page")]));
+                [new NotionPage("p1", "My Page", DateTimeOffset.UtcNow)]));
         _notion.GetAllBlocksAsync("p1", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<NotionBlock>>(
                 [new NotionBlock("b1", "paragraph", "hello world this is a test sentence for chunking", false)]));
@@ -70,7 +70,7 @@ public class IngestPipelineTests
     {
         _notion.QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<NotionPage>>(
-                [new NotionPage("page-id-1", "Titled Page")]));
+                [new NotionPage("page-id-1", "Titled Page", DateTimeOffset.UtcNow)]));
         _notion.GetAllBlocksAsync("page-id-1", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<NotionBlock>>(
                 [new NotionBlock("b1", "paragraph", "short text", false)]));

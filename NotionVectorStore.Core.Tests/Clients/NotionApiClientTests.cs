@@ -15,6 +15,7 @@ public class NotionApiClientTests
               "results": [
                 {
                   "id": "page-abc",
+                  "last_edited_time": "2026-05-01T12:00:00.000Z",
                   "properties": {
                     "Name": { "title": [{"plain_text": "My Page"}] }
                   }
@@ -40,14 +41,14 @@ public class NotionApiClientTests
     {
         var page1 = """
             {
-              "results": [{"id":"p1","properties":{"Name":{"title":[{"plain_text":"First"}]}}}],
+              "results": [{"id":"p1","last_edited_time":"2026-05-01T12:00:00.000Z","properties":{"Name":{"title":[{"plain_text":"First"}]}}}],
               "has_more": true,
               "next_cursor": "cursor-xyz"
             }
             """;
         var page2 = """
             {
-              "results": [{"id":"p2","properties":{"Name":{"title":[{"plain_text":"Second"}]}}}],
+              "results": [{"id":"p2","last_edited_time":"2026-05-01T12:00:00.000Z","properties":{"Name":{"title":[{"plain_text":"Second"}]}}}],
               "has_more": false,
               "next_cursor": null
             }
@@ -187,6 +188,7 @@ public class NotionApiClientTests
         var rootPageJson = """
             {
               "id": "root-id",
+              "last_edited_time": "2026-05-01T10:00:00.000Z",
               "properties": {
                 "title": { "title": [{"plain_text": "The Wiki"}] }
               }
@@ -206,6 +208,15 @@ public class NotionApiClientTests
               "next_cursor": null
             }
             """;
+        var childPageJson = """
+            {
+              "id": "child-id",
+              "last_edited_time": "2026-05-02T10:00:00.000Z",
+              "properties": {
+                "title": { "title": [{"plain_text": "Child Page"}] }
+              }
+            }
+            """;
         var childChildrenJson = """
             {
               "results": [
@@ -220,6 +231,15 @@ public class NotionApiClientTests
               "next_cursor": null
             }
             """;
+        var grandchildPageJson = """
+            {
+              "id": "grandchild-id",
+              "last_edited_time": "2026-05-03T10:00:00.000Z",
+              "properties": {
+                "title": { "title": [{"plain_text": "Grandchild Page"}] }
+              }
+            }
+            """;
         var grandchildChildrenJson = """
             {
               "results": [],
@@ -228,25 +248,16 @@ public class NotionApiClientTests
             }
             """;
         var bodies = new List<string>();
-        var handler = new SequencedFakeHandler(new[]
-        {
-            new HttpResponseMessage(HttpStatusCode.OK)
+        var handler = new SequencedFakeHandler(
+            new[]
             {
-                Content = new StringContent(rootPageJson, System.Text.Encoding.UTF8, "application/json")
-            },
-            new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(rootChildrenJson, System.Text.Encoding.UTF8, "application/json")
-            },
-            new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(childChildrenJson, System.Text.Encoding.UTF8, "application/json")
-            },
-            new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(grandchildChildrenJson, System.Text.Encoding.UTF8, "application/json")
-            }
-        }, bodies);
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(rootPageJson, System.Text.Encoding.UTF8, "application/json") },
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(rootChildrenJson, System.Text.Encoding.UTF8, "application/json") },
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(childPageJson, System.Text.Encoding.UTF8, "application/json") },
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(childChildrenJson, System.Text.Encoding.UTF8, "application/json") },
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(grandchildPageJson, System.Text.Encoding.UTF8, "application/json") },
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(grandchildChildrenJson, System.Text.Encoding.UTF8, "application/json") },
+            }, bodies);
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.notion.com") };
         var client = new NotionApiClient(httpClient);
 
@@ -255,10 +266,40 @@ public class NotionApiClientTests
         pages.Should().HaveCount(3);
         pages[0].Id.Should().Be("root-id");
         pages[0].Title.Should().Be("The Wiki");
+        pages[0].LastEditedTime.Should().Be(DateTimeOffset.Parse("2026-05-01T10:00:00.000Z"));
         pages[1].Id.Should().Be("child-id");
         pages[1].Title.Should().Be("Child Page");
+        pages[1].LastEditedTime.Should().Be(DateTimeOffset.Parse("2026-05-02T10:00:00.000Z"));
         pages[2].Id.Should().Be("grandchild-id");
         pages[2].Title.Should().Be("Grandchild Page");
+        pages[2].LastEditedTime.Should().Be(DateTimeOffset.Parse("2026-05-03T10:00:00.000Z"));
+    }
+
+    [Fact]
+    public async Task QueryDatabaseAsync_ReturnsLastEditedTime()
+    {
+        var json = """
+            {
+              "results": [
+                {
+                  "id": "page-abc",
+                  "last_edited_time": "2026-05-01T12:00:00.000Z",
+                  "properties": {
+                    "Name": { "title": [{"plain_text": "My Page"}] }
+                  }
+                }
+              ],
+              "has_more": false,
+              "next_cursor": null
+            }
+            """;
+        var handler = new FakeHttpMessageHandler(json);
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.notion.com") };
+        var client = new NotionApiClient(httpClient);
+
+        var pages = await client.QueryDatabaseAsync("db-1");
+
+        pages[0].LastEditedTime.Should().Be(DateTimeOffset.Parse("2026-05-01T12:00:00.000Z"));
     }
 
     [Fact]

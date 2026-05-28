@@ -23,7 +23,7 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
                 ?? throw new InvalidOperationException("Null response from Notion");
 
             foreach (var page in result.Results)
-                pages.Add(new NotionPage(page.Id, ExtractTitle(page)));
+                pages.Add(new NotionPage(page.Id, ExtractTitle(page), page.LastEditedTime));
 
             hasMore = result.HasMore;
             cursor = result.NextCursor;
@@ -53,7 +53,7 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
         var rootPage = await rootResponse.Content.ReadFromJsonAsync<NotionPageResult>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("Null page response from Notion");
 
-        var pages = new List<NotionPage> { new NotionPage(pageId, ExtractTitle(rootPage)) };
+        var pages = new List<NotionPage> { new NotionPage(pageId, ExtractTitle(rootPage), rootPage.LastEditedTime) };
         await CollectDescendantPagesAsync(pageId, pages, cancellationToken);
         return pages;
     }
@@ -77,9 +77,13 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
 
             foreach (var block in result.Results)
             {
-                if (block.Type == "child_page" && block.ChildPage is not null)
+                if (block.Type == "child_page")
                 {
-                    pages.Add(new NotionPage(block.Id, block.ChildPage.Title));
+                    var childResponse = await httpClient.GetAsync($"/v1/pages/{block.Id}", cancellationToken);
+                    childResponse.EnsureSuccessStatusCode();
+                    var childData = await childResponse.Content.ReadFromJsonAsync<NotionPageResult>(cancellationToken: cancellationToken)
+                        ?? throw new InvalidOperationException("Null page response from Notion");
+                    pages.Add(new NotionPage(block.Id, ExtractTitle(childData), childData.LastEditedTime));
                     await CollectDescendantPagesAsync(block.Id, pages, cancellationToken);
                 }
             }
@@ -151,7 +155,8 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
 
     private record NotionPageResult(
         [property: JsonPropertyName("id")] string Id,
-        [property: JsonPropertyName("properties")] Dictionary<string, NotionProperty> Properties);
+        [property: JsonPropertyName("properties")] Dictionary<string, NotionProperty> Properties,
+        [property: JsonPropertyName("last_edited_time")] DateTimeOffset LastEditedTime);
 
     private record NotionProperty(
         [property: JsonPropertyName("title")] List<NotionRichText>? Title);

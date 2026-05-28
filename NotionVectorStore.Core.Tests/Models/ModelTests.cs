@@ -8,7 +8,7 @@ public class ModelTests
     [Fact]
     public void NotionPage_RoundTrips_Properties()
     {
-        var page = new NotionPage("id-1", "My Page");
+        var page = new NotionPage("id-1", "My Page", DateTimeOffset.UtcNow);
         page.Id.Should().Be("id-1");
         page.Title.Should().Be("My Page");
     }
