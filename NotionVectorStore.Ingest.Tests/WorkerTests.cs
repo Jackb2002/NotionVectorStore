@@ -27,6 +27,7 @@ public class WorkerTests
 
         await pipeline.Received(1).RunAsync(
             Arg.Is<IEnumerable<string>>(ids => ids.SequenceEqual(new[] { "db-a", "db-b" })),
+            Arg.Is<IEnumerable<string>>(ids => !ids.Any()),
             Arg.Any<CancellationToken>());
         lifetime.Received(1).StopApplication();
     }

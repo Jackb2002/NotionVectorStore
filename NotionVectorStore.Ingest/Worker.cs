@@ -14,16 +14,19 @@ public class Worker(
         var databaseIds = (configuration["NOTION_DATABASE_IDS"] ?? "")
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        if (databaseIds.Length == 0)
+        var pageIds = (configuration["NOTION_PAGE_IDS"] ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        if (databaseIds.Length == 0 && pageIds.Length == 0)
         {
-            logger.LogError("NOTION_DATABASE_IDS is not configured");
+            logger.LogError("Neither NOTION_DATABASE_IDS nor NOTION_PAGE_IDS is configured");
             lifetime.StopApplication();
             return;
         }
 
         try
         {
-            await pipeline.RunAsync(databaseIds, stoppingToken);
+            await pipeline.RunAsync(databaseIds, pageIds, stoppingToken);
             logger.LogInformation("Sync complete");
         }
         catch (Exception ex)

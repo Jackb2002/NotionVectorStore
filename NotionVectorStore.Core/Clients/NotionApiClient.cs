@@ -35,11 +35,61 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
     public async Task<IReadOnlyList<NotionBlock>> GetAllBlocksAsync(string pageId, CancellationToken cancellationToken = default)
     {
         var blocks = new List<NotionBlock>();
-        await FetchBlocksRecursiveAsync(pageId, blocks, cancellationToken);
+        await FetchBlocksRecursiveAsync(pageId, blocks, cancellationToken, followChildPages: true);
         return blocks;
     }
 
-    private async Task FetchBlocksRecursiveAsync(string blockId, List<NotionBlock> blocks, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<NotionBlock>> GetPageContentAsync(string pageId, CancellationToken cancellationToken = default)
+    {
+        var blocks = new List<NotionBlock>();
+        await FetchBlocksRecursiveAsync(pageId, blocks, cancellationToken, followChildPages: false);
+        return blocks;
+    }
+
+    public async Task<IReadOnlyList<NotionPage>> GetDescendantPagesAsync(string pageId, CancellationToken cancellationToken = default)
+    {
+        var rootResponse = await httpClient.GetAsync($"/v1/pages/{pageId}", cancellationToken);
+        rootResponse.EnsureSuccessStatusCode();
+        var rootPage = await rootResponse.Content.ReadFromJsonAsync<NotionPageResult>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("Null page response from Notion");
+
+        var pages = new List<NotionPage> { new NotionPage(pageId, ExtractTitle(rootPage)) };
+        await CollectDescendantPagesAsync(pageId, pages, cancellationToken);
+        return pages;
+    }
+
+    private async Task CollectDescendantPagesAsync(string blockId, List<NotionPage> pages, CancellationToken cancellationToken)
+    {
+        string? cursor = null;
+        var hasMore = true;
+
+        while (hasMore)
+        {
+            var url = cursor is null
+                ? $"/v1/blocks/{blockId}/children"
+                : $"/v1/blocks/{blockId}/children?start_cursor={Uri.EscapeDataString(cursor)}";
+
+            var response = await httpClient.GetAsync(url, cancellationToken);
+            response.EnsureSuccessStatusCode();
+
+            var result = await response.Content.ReadFromJsonAsync<NotionBlocksResponse>(cancellationToken: cancellationToken)
+                ?? throw new InvalidOperationException("Null blocks response from Notion");
+
+            foreach (var block in result.Results)
+            {
+                if (block.Type == "child_page" && block.ChildPage is not null)
+                {
+                    pages.Add(new NotionPage(block.Id, block.ChildPage.Title));
+                    await CollectDescendantPagesAsync(block.Id, pages, cancellationToken);
+                }
+            }
+
+            hasMore = result.HasMore;
+            cursor = result.NextCursor;
+        }
+    }
+
+    private async Task FetchBlocksRecursiveAsync(string blockId, List<NotionBlock> blocks, CancellationToken cancellationToken, bool followChildPages)
     {
         string? cursor = null;
         var hasMore = true;
@@ -59,8 +109,8 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
             foreach (var block in result.Results)
             {
                 blocks.Add(new NotionBlock(block.Id, block.Type, ExtractBlockText(block), block.HasChildren));
-                if (block.HasChildren)
-                    await FetchBlocksRecursiveAsync(block.Id, blocks, cancellationToken);
+                if (block.HasChildren && (followChildPages || block.Type != "child_page"))
+                    await FetchBlocksRecursiveAsync(block.Id, blocks, cancellationToken, followChildPages);
             }
 
             hasMore = result.HasMore;
@@ -122,7 +172,11 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
         [property: JsonPropertyName("bulleted_list_item")] NotionBlockContent? BulletedListItem = null,
         [property: JsonPropertyName("numbered_list_item")] NotionBlockContent? NumberedListItem = null,
         [property: JsonPropertyName("quote")] NotionBlockContent? Quote = null,
-        [property: JsonPropertyName("code")] NotionBlockContent? Code = null);
+        [property: JsonPropertyName("code")] NotionBlockContent? Code = null,
+        [property: JsonPropertyName("child_page")] NotionChildPageContent? ChildPage = null);
+
+    private record NotionChildPageContent(
+        [property: JsonPropertyName("title")] string Title);
 
     private record NotionBlockContent(
         [property: JsonPropertyName("rich_text")] List<NotionRichText> RichText);

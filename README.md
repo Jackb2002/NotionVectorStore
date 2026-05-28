@@ -17,10 +17,12 @@ Ingests Notion pages into a local [Qdrant](https://qdrant.tech) vector database 
 
 ```bash
 cp .env.example .env
-# Edit .env — set NOTION_TOKEN and NOTION_DATABASE_IDS
+# Edit .env — set NOTION_TOKEN and at least one of NOTION_DATABASE_IDS or NOTION_PAGE_IDS
 ```
 
-`NOTION_DATABASE_IDS` is a comma-separated list of Notion database IDs (the 32-character hex string in the database URL).
+**Option A — index a Notion database:** set `NOTION_DATABASE_IDS` to a comma-separated list of database IDs (the 32-character hex string in the database URL).
+
+**Option B — index a page tree:** set `NOTION_PAGE_IDS` to a comma-separated list of root page IDs. The ingest worker will recursively discover all descendant pages and index each one as a separate document. Useful for Notion wikis where content lives in a page hierarchy rather than a database.
 
 **2. Start Qdrant and the MCP server**
 
@@ -85,7 +87,8 @@ Claude can now call `search_notion` to retrieve relevant Notion content without 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `NOTION_TOKEN` | required | Notion integration token |
-| `NOTION_DATABASE_IDS` | required | Comma-separated database IDs |
+| `NOTION_DATABASE_IDS` | — | Comma-separated database IDs (at least one of the two ID vars required) |
+| `NOTION_PAGE_IDS` | — | Comma-separated root page IDs — indexes each page + all descendants |
 | `CHUNK_SIZE` | `500` | Words per chunk |
 | `CHUNK_OVERLAP` | `50` | Overlapping words between chunks |
 | `OLLAMA_BASE_URL` | `http://host.docker.internal:11434` | Ollama endpoint |

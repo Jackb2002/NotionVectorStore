@@ -180,4 +180,120 @@ public class NotionApiClientTests
         blocks.Should().ContainSingle();
         blocks[0].Text.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task GetDescendantPagesAsync_ReturnsRootAndAllDescendants()
+    {
+        var rootPageJson = """
+            {
+              "id": "root-id",
+              "properties": {
+                "title": { "title": [{"plain_text": "The Wiki"}] }
+              }
+            }
+            """;
+        var rootChildrenJson = """
+            {
+              "results": [
+                {
+                  "id": "child-id",
+                  "type": "child_page",
+                  "has_children": true,
+                  "child_page": { "title": "Child Page" }
+                }
+              ],
+              "has_more": false,
+              "next_cursor": null
+            }
+            """;
+        var childChildrenJson = """
+            {
+              "results": [
+                {
+                  "id": "grandchild-id",
+                  "type": "child_page",
+                  "has_children": false,
+                  "child_page": { "title": "Grandchild Page" }
+                }
+              ],
+              "has_more": false,
+              "next_cursor": null
+            }
+            """;
+        var grandchildChildrenJson = """
+            {
+              "results": [],
+              "has_more": false,
+              "next_cursor": null
+            }
+            """;
+        var bodies = new List<string>();
+        var handler = new SequencedFakeHandler(new[]
+        {
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(rootPageJson, System.Text.Encoding.UTF8, "application/json")
+            },
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(rootChildrenJson, System.Text.Encoding.UTF8, "application/json")
+            },
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(childChildrenJson, System.Text.Encoding.UTF8, "application/json")
+            },
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(grandchildChildrenJson, System.Text.Encoding.UTF8, "application/json")
+            }
+        }, bodies);
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.notion.com") };
+        var client = new NotionApiClient(httpClient);
+
+        var pages = await client.GetDescendantPagesAsync("root-id");
+
+        pages.Should().HaveCount(3);
+        pages[0].Id.Should().Be("root-id");
+        pages[0].Title.Should().Be("The Wiki");
+        pages[1].Id.Should().Be("child-id");
+        pages[1].Title.Should().Be("Child Page");
+        pages[2].Id.Should().Be("grandchild-id");
+        pages[2].Title.Should().Be("Grandchild Page");
+    }
+
+    [Fact]
+    public async Task GetPageContentAsync_DoesNotRecurseIntoChildPages()
+    {
+        var json = """
+            {
+              "results": [
+                {
+                  "id": "para-block",
+                  "type": "paragraph",
+                  "has_children": false,
+                  "paragraph": { "rich_text": [{"plain_text": "Some text"}] }
+                },
+                {
+                  "id": "subpage-id",
+                  "type": "child_page",
+                  "has_children": true,
+                  "child_page": { "title": "Sub Page" }
+                }
+              ],
+              "has_more": false,
+              "next_cursor": null
+            }
+            """;
+        var handler = new FakeHttpMessageHandler(json);
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.notion.com") };
+        var client = new NotionApiClient(httpClient);
+
+        var blocks = await client.GetPageContentAsync("page-1");
+
+        blocks.Should().HaveCount(2);
+        blocks[0].Text.Should().Be("Some text");
+        blocks[1].Text.Should().BeEmpty();
+        // only one HTTP call — did NOT recurse into the child_page
+        handler.RequestCount.Should().Be(1);
+    }
 }

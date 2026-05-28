@@ -6,4 +6,6 @@ public interface INotionClient
 {
     Task<IReadOnlyList<NotionPage>> QueryDatabaseAsync(string databaseId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<NotionBlock>> GetAllBlocksAsync(string pageId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<NotionPage>> GetDescendantPagesAsync(string pageId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<NotionBlock>> GetPageContentAsync(string pageId, CancellationToken cancellationToken = default);
 }

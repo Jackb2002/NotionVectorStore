@@ -15,7 +15,7 @@ public class IngestPipeline(
     private const string Collection = "notion_chunks";
     private const int VectorSize = 768;
 
-    public override async Task RunAsync(IEnumerable<string> databaseIds, CancellationToken cancellationToken = default)
+    public override async Task RunAsync(IEnumerable<string> databaseIds, IEnumerable<string> pageIds, CancellationToken cancellationToken = default)
     {
         await vectorStore.EnsureCollectionAsync(Collection, VectorSize, cancellationToken);
 
@@ -26,13 +26,25 @@ public class IngestPipeline(
             logger.LogInformation("Found {Count} pages", pages.Count);
 
             foreach (var page in pages)
-                await IngestPageAsync(page, cancellationToken);
+                await IngestPageAsync(page, useContentOnly: false, cancellationToken);
+        }
+
+        foreach (var rootId in pageIds)
+        {
+            logger.LogInformation("Syncing page tree {PageId}", rootId);
+            var pages = await notionClient.GetDescendantPagesAsync(rootId, cancellationToken);
+            logger.LogInformation("Found {Count} pages in tree", pages.Count);
+
+            foreach (var page in pages)
+                await IngestPageAsync(page, useContentOnly: true, cancellationToken);
         }
     }
 
-    private async Task IngestPageAsync(NotionPage page, CancellationToken cancellationToken)
+    private async Task IngestPageAsync(NotionPage page, bool useContentOnly, CancellationToken cancellationToken)
     {
-        var blocks = await notionClient.GetAllBlocksAsync(page.Id, cancellationToken);
+        var blocks = useContentOnly
+            ? await notionClient.GetPageContentAsync(page.Id, cancellationToken)
+            : await notionClient.GetAllBlocksAsync(page.Id, cancellationToken);
         var text = string.Join("\n", blocks.Select(b => b.Text).Where(t => !string.IsNullOrWhiteSpace(t)));
 
         if (string.IsNullOrWhiteSpace(text))

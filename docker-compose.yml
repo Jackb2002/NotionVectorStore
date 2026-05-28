@@ -21,7 +21,8 @@ services:
         condition: service_healthy
     environment:
       - NOTION_TOKEN=${NOTION_TOKEN}
-      - NOTION_DATABASE_IDS=${NOTION_DATABASE_IDS}
+      - NOTION_DATABASE_IDS=${NOTION_DATABASE_IDS:-}
+      - NOTION_PAGE_IDS=${NOTION_PAGE_IDS:-}
       - OLLAMA_BASE_URL=http://host.docker.internal:11434
       - QDRANT_URL=http://qdrant:6333
       - CHUNK_SIZE=500
