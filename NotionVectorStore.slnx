@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="NotionVectorStore.Core.Tests/NotionVectorStore.Core.Tests.csproj" />
+  <Project Path="NotionVectorStore.Core/NotionVectorStore.Core.csproj" />
+  <Project Path="NotionVectorStore.Ingest.Tests/NotionVectorStore.Ingest.Tests.csproj" />
+  <Project Path="NotionVectorStore.Ingest/NotionVectorStore.Ingest.csproj" />
+  <Project Path="NotionVectorStore.McpServer.Tests/NotionVectorStore.McpServer.Tests.csproj" />
+  <Project Path="NotionVectorStore.McpServer/NotionVectorStore.McpServer.csproj" />
+</Solution>
