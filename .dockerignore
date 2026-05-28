@@ -1,0 +1,8 @@
+**/.vs
+**/.git
+**/bin
+**/obj
+**/TestResults
+docker-compose*.yml
+*.dcproj
+docs/
