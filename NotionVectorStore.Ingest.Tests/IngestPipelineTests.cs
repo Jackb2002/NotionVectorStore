@@ -18,9 +18,18 @@ public class IngestPipelineTests
 
     private IngestPipeline CreateSut() => new(_notion, _embedding, _store, _chunker, _logger);
 
+    private void SetupDefaultVectorStoreMocks()
+    {
+        _store.GetPageLastEditedAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<DateTimeOffset?>(null));
+        _store.GetIndexedPageIdsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlySet<string>>(new HashSet<string>()));
+    }
+
     [Fact]
     public async Task RunAsync_EnsuresCollectionBeforeProcessing()
     {
+        SetupDefaultVectorStoreMocks();
         _notion.QueryDatabaseAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<NotionPage>>([]));
 
@@ -32,6 +41,7 @@ public class IngestPipelineTests
     [Fact]
     public async Task RunAsync_EmptyPageText_SkipsUpsert()
     {
+        SetupDefaultVectorStoreMocks();
         _notion.QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<NotionPage>>(
                 [new NotionPage("p1", "Empty Page", DateTimeOffset.UtcNow)]));
@@ -47,6 +57,7 @@ public class IngestPipelineTests
     [Fact]
     public async Task RunAsync_PageWithText_EmbedsAndUpserts()
     {
+        SetupDefaultVectorStoreMocks();
         _notion.QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<NotionPage>>(
                 [new NotionPage("p1", "My Page", DateTimeOffset.UtcNow)]));
@@ -68,6 +79,7 @@ public class IngestPipelineTests
     [Fact]
     public async Task RunAsync_UpsertedPoints_HaveCorrectMetadata()
     {
+        SetupDefaultVectorStoreMocks();
         _notion.QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<NotionPage>>(
                 [new NotionPage("page-id-1", "Titled Page", DateTimeOffset.UtcNow)]));
@@ -96,6 +108,7 @@ public class IngestPipelineTests
     [Fact]
     public async Task RunAsync_MultipleDatabases_ProcessesAll()
     {
+        SetupDefaultVectorStoreMocks();
         foreach (var db in new[] { "db-1", "db-2" })
             _notion.QueryDatabaseAsync(db, Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult<IReadOnlyList<NotionPage>>([]));
@@ -104,5 +117,92 @@ public class IngestPipelineTests
 
         await _notion.Received(1).QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>());
         await _notion.Received(1).QueryDatabaseAsync("db-2", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RunAsync_SkipsPage_WhenLastEditedTimeUnchanged()
+    {
+        SetupDefaultVectorStoreMocks();
+        var editedAt = new DateTimeOffset(2026, 5, 1, 10, 0, 0, TimeSpan.Zero);
+        _notion.QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<NotionPage>>(
+                [new NotionPage("p1", "My Page", editedAt)]));
+        _store.GetPageLastEditedAsync("notion_chunks", "p1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<DateTimeOffset?>(editedAt));
+        _store.GetIndexedPageIdsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlySet<string>>(new HashSet<string> { "p1" }));
+
+        await CreateSut().RunAsync(["db-1"], []);
+
+        await _notion.DidNotReceive().GetAllBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _store.DidNotReceive().UpsertAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<VectorPoint>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RunAsync_DeletesAndReingests_WhenPageHasChanged()
+    {
+        SetupDefaultVectorStoreMocks();
+        var oldTime = new DateTimeOffset(2026, 5, 1, 10, 0, 0, TimeSpan.Zero);
+        var newTime = new DateTimeOffset(2026, 5, 2, 10, 0, 0, TimeSpan.Zero);
+        _notion.QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<NotionPage>>(
+                [new NotionPage("p1", "My Page", newTime)]));
+        _notion.GetAllBlocksAsync("p1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<NotionBlock>>(
+                [new NotionBlock("b1", "paragraph", "some updated content", false)]));
+        _store.GetPageLastEditedAsync("notion_chunks", "p1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<DateTimeOffset?>(oldTime));
+        _store.GetIndexedPageIdsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlySet<string>>(new HashSet<string> { "p1" }));
+        _embedding.EmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new float[] { 0.1f }));
+
+        await CreateSut().RunAsync(["db-1"], []);
+
+        await _store.Received(1).DeletePageAsync("notion_chunks", "p1", Arg.Any<CancellationToken>());
+        await _store.Received(1).UpsertAsync("notion_chunks", Arg.Any<IReadOnlyList<VectorPoint>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RunAsync_DoesNotDelete_WhenPageIsNew()
+    {
+        SetupDefaultVectorStoreMocks();
+        _notion.QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<NotionPage>>(
+                [new NotionPage("p1", "New Page", DateTimeOffset.UtcNow)]));
+        _notion.GetAllBlocksAsync("p1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<NotionBlock>>(
+                [new NotionBlock("b1", "paragraph", "brand new content", false)]));
+        _store.GetPageLastEditedAsync("notion_chunks", "p1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<DateTimeOffset?>(null));
+        _store.GetIndexedPageIdsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlySet<string>>(new HashSet<string>()));
+        _embedding.EmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new float[] { 0.1f }));
+
+        await CreateSut().RunAsync(["db-1"], []);
+
+        await _store.DidNotReceive().DeletePageAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _store.Received(1).UpsertAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<VectorPoint>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RunAsync_DeletesOrphanedPages_NotInNotionAnymore()
+    {
+        SetupDefaultVectorStoreMocks();
+        _notion.QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<NotionPage>>(
+                [new NotionPage("page-kept", "Kept Page", DateTimeOffset.UtcNow)]));
+        _notion.GetAllBlocksAsync("page-kept", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<NotionBlock>>([]));
+        _store.GetPageLastEditedAsync("notion_chunks", "page-kept", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<DateTimeOffset?>(null));
+        _store.GetIndexedPageIdsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlySet<string>>(new HashSet<string> { "page-kept", "page-removed" }));
+
+        await CreateSut().RunAsync(["db-1"], []);
+
+        await _store.Received(1).DeletePageAsync("notion_chunks", "page-removed", Arg.Any<CancellationToken>());
+        await _store.DidNotReceive().DeletePageAsync("notion_chunks", "page-kept", Arg.Any<CancellationToken>());
     }
 }

@@ -18,6 +18,7 @@ public class IngestPipeline(
     public override async Task RunAsync(IEnumerable<string> databaseIds, IEnumerable<string> pageIds, CancellationToken cancellationToken = default)
     {
         await vectorStore.EnsureCollectionAsync(Collection, VectorSize, cancellationToken);
+        var processedPageIds = new HashSet<string>();
 
         foreach (var dbId in databaseIds)
         {
@@ -26,7 +27,10 @@ public class IngestPipeline(
             logger.LogInformation("Found {Count} pages", pages.Count);
 
             foreach (var page in pages)
+            {
                 await IngestPageAsync(page, useContentOnly: false, cancellationToken);
+                processedPageIds.Add(page.Id);
+            }
         }
 
         foreach (var rootId in pageIds)
@@ -36,15 +40,38 @@ public class IngestPipeline(
             logger.LogInformation("Found {Count} pages in tree", pages.Count);
 
             foreach (var page in pages)
+            {
                 await IngestPageAsync(page, useContentOnly: true, cancellationToken);
+                processedPageIds.Add(page.Id);
+            }
+        }
+
+        var indexedIds = await vectorStore.GetIndexedPageIdsAsync(Collection, cancellationToken);
+        var orphanedIds = indexedIds.Except(processedPageIds).ToList();
+        if (orphanedIds.Count > 0)
+        {
+            logger.LogInformation("Removing {Count} orphaned pages from index", orphanedIds.Count);
+            foreach (var id in orphanedIds)
+                await vectorStore.DeletePageAsync(Collection, id, cancellationToken);
         }
     }
 
     private async Task IngestPageAsync(NotionPage page, bool useContentOnly, CancellationToken cancellationToken)
     {
+        var stored = await vectorStore.GetPageLastEditedAsync(Collection, page.Id, cancellationToken);
+        if (stored.HasValue && stored.Value >= page.LastEditedTime)
+        {
+            logger.LogDebug("Skipping unchanged page {PageTitle}", page.Title);
+            return;
+        }
+
+        if (stored.HasValue)
+            await vectorStore.DeletePageAsync(Collection, page.Id, cancellationToken);
+
         var blocks = useContentOnly
             ? await notionClient.GetPageContentAsync(page.Id, cancellationToken)
             : await notionClient.GetAllBlocksAsync(page.Id, cancellationToken);
+
         var text = string.Join("\n", blocks.Select(b => b.Text).Where(t => !string.IsNullOrWhiteSpace(t)));
 
         if (string.IsNullOrWhiteSpace(text))
@@ -60,7 +87,8 @@ public class IngestPipeline(
         for (var i = 0; i < chunks.Count; i++)
         {
             var embedding = await embeddingClient.EmbedAsync(chunks[i], cancellationToken);
-            points.Add(new VectorPoint(Guid.NewGuid(), embedding, new ChunkMetadata(page.Id, page.Title, i, chunks[i], now, page.LastEditedTime)));
+            points.Add(new VectorPoint(Guid.NewGuid(), embedding,
+                new ChunkMetadata(page.Id, page.Title, i, chunks[i], now, page.LastEditedTime)));
         }
 
         await vectorStore.UpsertAsync(Collection, points, cancellationToken);
