@@ -1,0 +1,4 @@
+services:
+  notion-mcp:
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development

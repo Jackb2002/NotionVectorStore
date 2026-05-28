@@ -1,0 +1,51 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:6333/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  notion-ingest:
+    build:
+      context: .
+      dockerfile: NotionVectorStore.Ingest/Dockerfile
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    environment:
+      - NOTION_TOKEN=${NOTION_TOKEN}
+      - NOTION_DATABASE_IDS=${NOTION_DATABASE_IDS}
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - QDRANT_URL=http://qdrant:6333
+      - CHUNK_SIZE=500
+      - CHUNK_OVERLAP=50
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    profiles:
+      - ingest
+
+  notion-mcp:
+    build:
+      context: .
+      dockerfile: NotionVectorStore.McpServer/Dockerfile
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    ports:
+      - "5100:5100"
+    environment:
+      - ASPNETCORE_URLS=http://+:5100
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - QDRANT_URL=http://qdrant:6333
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  qdrant_data:
