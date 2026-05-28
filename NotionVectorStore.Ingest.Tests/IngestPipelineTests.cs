@@ -24,7 +24,7 @@ public class IngestPipelineTests
         _notion.QueryDatabaseAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<NotionPage>>([]));
 
-        await CreateSut().RunAsync(["db-1"]);
+        await CreateSut().RunAsync(["db-1"], []);
 
         await _store.Received(1).EnsureCollectionAsync("notion_chunks", 768, Arg.Any<CancellationToken>());
     }
@@ -39,7 +39,7 @@ public class IngestPipelineTests
             .Returns(Task.FromResult<IReadOnlyList<NotionBlock>>(
                 [new NotionBlock("b1", "paragraph", "   ", false)]));
 
-        await CreateSut().RunAsync(["db-1"]);
+        await CreateSut().RunAsync(["db-1"], []);
 
         await _store.DidNotReceive().UpsertAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<VectorPoint>>(), Arg.Any<CancellationToken>());
     }
@@ -56,7 +56,7 @@ public class IngestPipelineTests
         _embedding.EmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new float[] { 0.1f, 0.2f }));
 
-        await CreateSut().RunAsync(["db-1"]);
+        await CreateSut().RunAsync(["db-1"], []);
 
         await _embedding.Received().EmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
         await _store.Received(1).UpsertAsync(
@@ -83,7 +83,7 @@ public class IngestPipelineTests
             Arg.Do<IReadOnlyList<VectorPoint>>(pts => capturedPoints = pts),
             Arg.Any<CancellationToken>());
 
-        await CreateSut().RunAsync(["db-1"]);
+        await CreateSut().RunAsync(["db-1"], []);
 
         capturedPoints.Should().ContainSingle();
         capturedPoints![0].Metadata.PageId.Should().Be("page-id-1");
@@ -100,7 +100,7 @@ public class IngestPipelineTests
             _notion.QueryDatabaseAsync(db, Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult<IReadOnlyList<NotionPage>>([]));
 
-        await CreateSut().RunAsync(["db-1", "db-2"]);
+        await CreateSut().RunAsync(["db-1", "db-2"], []);
 
         await _notion.Received(1).QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>());
         await _notion.Received(1).QueryDatabaseAsync("db-2", Arg.Any<CancellationToken>());
