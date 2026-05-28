@@ -195,6 +195,57 @@ public class QdrantVectorStoreTests
     }
 
     [Fact]
+    public async Task GetIndexedPageIdsAsync_ReturnsAllUniquePageIds_AcrossPages()
+    {
+        // First scroll page: two chunks for page-A, one for page-B, with a next_page_offset
+        var page1Json = """
+            {
+              "result": {
+                "points": [
+                  { "id": "id-1", "payload": { "page_id": "page-A" } },
+                  { "id": "id-2", "payload": { "page_id": "page-A" } },
+                  { "id": "id-3", "payload": { "page_id": "page-B" } }
+                ],
+                "next_page_offset": "id-3"
+              }
+            }
+            """;
+        // Second scroll page: one chunk for page-C, no more pages
+        var page2Json = """
+            {
+              "result": {
+                "points": [
+                  { "id": "id-4", "payload": { "page_id": "page-C" } }
+                ],
+                "next_page_offset": null
+              }
+            }
+            """;
+        var requestBodies = new List<string>();
+        var handler = new SequencedFakeHandler(new[]
+        {
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(page1Json, System.Text.Encoding.UTF8, "application/json")
+            },
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(page2Json, System.Text.Encoding.UTF8, "application/json")
+            }
+        }, requestBodies);
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:6333") };
+        var store = new QdrantVectorStore(httpClient);
+
+        var ids = await store.GetIndexedPageIdsAsync("notion_chunks");
+
+        ids.Should().BeEquivalentTo(new[] { "page-A", "page-B", "page-C" });
+        requestBodies.Should().HaveCount(2);
+        // Second request should include the offset from the first response
+        var body2 = JsonDocument.Parse(requestBodies[1]);
+        body2.RootElement.GetProperty("offset").GetString().Should().Be("id-3");
+    }
+
+    [Fact]
     public async Task DeletePageAsync_SendsFilterForPageId()
     {
         var requestBodies = new List<string>();

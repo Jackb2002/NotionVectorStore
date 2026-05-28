@@ -71,7 +71,7 @@ public class QdrantVectorStore(HttpClient httpClient) : IVectorStore
             {
                 filter = new { must = new[] { new { key = "page_id", match = new { value = pageId } } } },
                 limit = 1,
-                with_payload = true,
+                with_payload = new[] { "page_last_edited" },
                 with_vector = false
             },
             cancellationToken);
@@ -84,7 +84,9 @@ public class QdrantVectorStore(HttpClient httpClient) : IVectorStore
         if (point is null) return null;
 
         return point.Payload.TryGetValue("page_last_edited", out var el)
-            ? DateTimeOffset.Parse(el.GetString() ?? "")
+            && el.GetString() is { } raw
+            && DateTimeOffset.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var parsed)
+            ? parsed
             : null;
     }
 
@@ -124,6 +126,7 @@ public class QdrantVectorStore(HttpClient httpClient) : IVectorStore
             if (next is null || next.Value.ValueKind == System.Text.Json.JsonValueKind.Null)
                 break;
 
+            // next_page_offset mirrors the point ID type; this project uses string UUIDs so GetString() is safe
             offset = next.Value.GetString();
             if (offset is null) break;
         }
