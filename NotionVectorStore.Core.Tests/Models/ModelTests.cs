@@ -33,6 +33,7 @@ public class ModelTests
         meta.ChunkIndex.Should().Be(2);
         meta.Text.Should().Be("chunk text");
         meta.LastSynced.Should().Be(ts);
+        meta.PageLastEdited.Should().Be(ts);
     }
 
     [Fact]
