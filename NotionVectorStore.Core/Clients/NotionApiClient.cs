@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Net;
 using System.Text.Json.Serialization;
 using NotionVectorStore.Core.Interfaces;
 using NotionVectorStore.Core.Models;
@@ -7,6 +8,28 @@ namespace NotionVectorStore.Core.Clients;
 
 public class NotionApiClient(HttpClient httpClient) : INotionClient
 {
+    private static readonly HttpStatusCode[] RetryStatusCodes =
+        [HttpStatusCode.TooManyRequests, HttpStatusCode.ServiceUnavailable, HttpStatusCode.GatewayTimeout];
+
+    private static async Task<HttpResponseMessage> SendWithRetryAsync(
+        Func<Task<HttpResponseMessage>> send, CancellationToken cancellationToken, int maxRetries = 3)
+    {
+        var delay = TimeSpan.FromSeconds(1);
+        for (var attempt = 0; ; attempt++)
+        {
+            var response = await send();
+            if (response.IsSuccessStatusCode || attempt >= maxRetries || !RetryStatusCodes.Contains(response.StatusCode))
+            {
+                response.EnsureSuccessStatusCode();
+                return response;
+            }
+
+            var retryAfter = response.Headers.RetryAfter?.Delta ?? delay;
+            await Task.Delay(retryAfter, cancellationToken);
+            delay *= 2;
+        }
+    }
+
     public async Task<IReadOnlyList<NotionPage>> QueryDatabaseAsync(string databaseId, CancellationToken cancellationToken = default)
     {
         var pages = new List<NotionPage>();
@@ -16,8 +39,9 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
         while (hasMore)
         {
             object body = cursor is null ? new { } : new { start_cursor = cursor };
-            var response = await httpClient.PostAsJsonAsync($"/v1/databases/{databaseId}/query", body, cancellationToken);
-            response.EnsureSuccessStatusCode();
+            var response = await SendWithRetryAsync(
+                () => httpClient.PostAsJsonAsync($"/v1/databases/{databaseId}/query", body, cancellationToken),
+                cancellationToken);
 
             var result = await response.Content.ReadFromJsonAsync<NotionQueryResponse>(cancellationToken: cancellationToken)
                 ?? throw new InvalidOperationException("Null response from Notion");
@@ -48,8 +72,9 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
 
     public async Task<IReadOnlyList<NotionPage>> GetDescendantPagesAsync(string pageId, CancellationToken cancellationToken = default)
     {
-        var rootResponse = await httpClient.GetAsync($"/v1/pages/{pageId}", cancellationToken);
-        rootResponse.EnsureSuccessStatusCode();
+        var rootResponse = await SendWithRetryAsync(
+            () => httpClient.GetAsync($"/v1/pages/{pageId}", cancellationToken),
+            cancellationToken);
         var rootPage = await rootResponse.Content.ReadFromJsonAsync<NotionPageResult>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("Null page response from Notion");
 
@@ -69,8 +94,9 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
                 ? $"/v1/blocks/{blockId}/children"
                 : $"/v1/blocks/{blockId}/children?start_cursor={Uri.EscapeDataString(cursor)}";
 
-            var response = await httpClient.GetAsync(url, cancellationToken);
-            response.EnsureSuccessStatusCode();
+            var response = await SendWithRetryAsync(
+                () => httpClient.GetAsync(url, cancellationToken),
+                cancellationToken);
 
             var result = await response.Content.ReadFromJsonAsync<NotionBlocksResponse>(cancellationToken: cancellationToken)
                 ?? throw new InvalidOperationException("Null blocks response from Notion");
@@ -79,8 +105,9 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
             {
                 if (block.Type == "child_page")
                 {
-                    var childResponse = await httpClient.GetAsync($"/v1/pages/{block.Id}", cancellationToken);
-                    childResponse.EnsureSuccessStatusCode();
+                    var childResponse = await SendWithRetryAsync(
+                        () => httpClient.GetAsync($"/v1/pages/{block.Id}", cancellationToken),
+                        cancellationToken);
                     var childData = await childResponse.Content.ReadFromJsonAsync<NotionPageResult>(cancellationToken: cancellationToken)
                         ?? throw new InvalidOperationException("Null page response from Notion");
                     pages.Add(new NotionPage(block.Id, ExtractTitle(childData), childData.LastEditedTime));
@@ -104,8 +131,9 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
                 ? $"/v1/blocks/{blockId}/children"
                 : $"/v1/blocks/{blockId}/children?start_cursor={Uri.EscapeDataString(cursor)}";
 
-            var response = await httpClient.GetAsync(url, cancellationToken);
-            response.EnsureSuccessStatusCode();
+            var response = await SendWithRetryAsync(
+                () => httpClient.GetAsync(url, cancellationToken),
+                cancellationToken);
 
             var result = await response.Content.ReadFromJsonAsync<NotionBlocksResponse>(cancellationToken: cancellationToken)
                 ?? throw new InvalidOperationException("Null blocks response from Notion");
