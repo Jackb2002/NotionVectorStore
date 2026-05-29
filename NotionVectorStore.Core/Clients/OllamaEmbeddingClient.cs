@@ -8,7 +8,7 @@ namespace NotionVectorStore.Core.Clients;
 public class OllamaEmbeddingClient(HttpClient httpClient) : IEmbeddingClient
 {
     private static readonly HttpStatusCode[] RetryStatusCodes =
-        [HttpStatusCode.InternalServerError, HttpStatusCode.ServiceUnavailable, HttpStatusCode.GatewayTimeout];
+        [HttpStatusCode.ServiceUnavailable, HttpStatusCode.GatewayTimeout];
 
     public async Task<float[]> EmbedAsync(string text, CancellationToken cancellationToken = default)
     {
@@ -19,7 +19,7 @@ public class OllamaEmbeddingClient(HttpClient httpClient) : IEmbeddingClient
         {
             var response = await httpClient.PostAsJsonAsync(
                 "/api/embeddings",
-                new { model = "nomic-embed-text", prompt = text },
+                new { model = "nomic-embed-text", prompt = text, options = new { num_ctx = 8192 } },
                 cancellationToken);
 
             if (response.IsSuccessStatusCode)
