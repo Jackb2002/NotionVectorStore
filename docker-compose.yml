@@ -26,8 +26,8 @@ services:
       - NOTION_PAGE_IDS=${NOTION_PAGE_IDS:-}
       - OLLAMA_BASE_URL=http://host.docker.internal:11434
       - QDRANT_URL=http://qdrant:6333
-      - CHUNK_SIZE=500
-      - CHUNK_OVERLAP=50
+      - CHUNK_SIZE=200
+      - CHUNK_OVERLAP=20
     extra_hosts:
       - "host.docker.internal:host-gateway"
     profiles:

@@ -7,11 +7,17 @@ namespace NotionVectorStore.Core.Clients;
 
 public class OllamaEmbeddingClient(HttpClient httpClient) : IEmbeddingClient
 {
+    // nomic-embed-text: 8192 token limit. At ~4 chars/token, cap at 6000 chars (~1500 tokens).
+    private const int MaxChars = 6000;
+
     private static readonly HttpStatusCode[] RetryStatusCodes =
         [HttpStatusCode.ServiceUnavailable, HttpStatusCode.GatewayTimeout];
 
     public async Task<float[]> EmbedAsync(string text, CancellationToken cancellationToken = default)
     {
+        if (text.Length > MaxChars)
+            text = text[..MaxChars];
+
         var delay = TimeSpan.FromSeconds(2);
         const int maxRetries = 3;
 
@@ -19,7 +25,7 @@ public class OllamaEmbeddingClient(HttpClient httpClient) : IEmbeddingClient
         {
             var response = await httpClient.PostAsJsonAsync(
                 "/api/embeddings",
-                new { model = "nomic-embed-text", prompt = text, options = new { num_ctx = 8192 } },
+                new { model = "nomic-embed-text", prompt = text },
                 cancellationToken);
 
             if (response.IsSuccessStatusCode)
