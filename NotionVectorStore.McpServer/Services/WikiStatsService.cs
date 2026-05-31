@@ -1,10 +1,11 @@
+using Microsoft.Extensions.Logging;
 using NotionVectorStore.Core.Interfaces;
 
 namespace NotionVectorStore.McpServer.Services;
 
 public record WikiStats(int PageCount, int ChunkCount, bool QdrantHealthy, bool OllamaHealthy);
 
-public class WikiStatsService(IVectorStore vectorStore, HttpClient ollamaClient)
+public class WikiStatsService(IVectorStore vectorStore, HttpClient ollamaClient, ILogger<WikiStatsService> logger)
 {
     private const string Collection = "notion_chunks";
     private WikiStats? _cache;
@@ -28,14 +29,22 @@ public class WikiStatsService(IVectorStore vectorStore, HttpClient ollamaClient)
             pageCount = pageIds.Count;
             chunkCount = await vectorStore.GetChunkCountAsync(Collection, cancellationToken);
         }
-        catch { qdrantHealthy = false; }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Qdrant health check failed");
+            qdrantHealthy = false;
+        }
 
         try
         {
             var response = await ollamaClient.GetAsync("/api/tags", cancellationToken);
             ollamaHealthy = response.IsSuccessStatusCode;
         }
-        catch { ollamaHealthy = false; }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Ollama health check failed");
+            ollamaHealthy = false;
+        }
 
         _cache = new WikiStats(pageCount, chunkCount, qdrantHealthy, ollamaHealthy);
         _cacheExpiry = DateTimeOffset.UtcNow.AddSeconds(30);
