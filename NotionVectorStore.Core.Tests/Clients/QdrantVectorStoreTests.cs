@@ -277,4 +277,14 @@ public class QdrantVectorStoreTests
 
         result.Should().Be(42);
     }
+
+    [Fact]
+    public async Task GetChunkCountAsync_ReturnsZero_WhenCollectionNotFound()
+    {
+        var store = new QdrantVectorStore(MakeClient("{}", HttpStatusCode.NotFound));
+
+        var result = await store.GetChunkCountAsync("missing_collection");
+
+        result.Should().Be(0);
+    }
 }
