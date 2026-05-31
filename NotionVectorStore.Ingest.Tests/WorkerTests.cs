@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using NotionVectorStore.Core.Pipeline;
 using NotionVectorStore.Ingest;
 
 namespace NotionVectorStore.Ingest.Tests;

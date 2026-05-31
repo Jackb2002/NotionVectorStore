@@ -3,7 +3,7 @@ using NotionVectorStore.Core.Chunking;
 using NotionVectorStore.Core.Interfaces;
 using NotionVectorStore.Core.Models;
 
-namespace NotionVectorStore.Ingest;
+namespace NotionVectorStore.Core.Pipeline;
 
 public class IngestPipeline(
     INotionClient notionClient,

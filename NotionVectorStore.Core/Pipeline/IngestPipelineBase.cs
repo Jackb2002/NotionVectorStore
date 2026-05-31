@@ -1,4 +1,4 @@
-namespace NotionVectorStore.Ingest;
+namespace NotionVectorStore.Core.Pipeline;
 
 public abstract class IngestPipelineBase
 {

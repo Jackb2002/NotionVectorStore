@@ -1,6 +1,7 @@
 using NotionVectorStore.Core.Chunking;
 using NotionVectorStore.Core.Clients;
 using NotionVectorStore.Core.Interfaces;
+using NotionVectorStore.Core.Pipeline;
 using NotionVectorStore.Ingest;
 
 var builder = Host.CreateApplicationBuilder(args);

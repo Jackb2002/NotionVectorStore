@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NotionVectorStore.Core.Chunking;
 using NotionVectorStore.Core.Interfaces;
 using NotionVectorStore.Core.Models;
-using NotionVectorStore.Ingest;
+using NotionVectorStore.Core.Pipeline;
 using NSubstitute;
 
 namespace NotionVectorStore.Ingest.Tests;
