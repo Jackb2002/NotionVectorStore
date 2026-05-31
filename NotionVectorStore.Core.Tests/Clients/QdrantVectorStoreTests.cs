@@ -266,4 +266,15 @@ public class QdrantVectorStoreTests
         body.RootElement.GetProperty("filter").GetProperty("must")[0]
             .GetProperty("match").GetProperty("value").GetString().Should().Be("page-to-delete");
     }
+
+    [Fact]
+    public async Task GetChunkCountAsync_ReturnsVectorsCountFromCollectionInfo()
+    {
+        var json = """{"result":{"status":"green","vectors_count":42,"points_count":42},"status":"ok","time":0.001}""";
+        var store = new QdrantVectorStore(MakeClient(json));
+
+        var result = await store.GetChunkCountAsync("notion_chunks");
+
+        result.Should().Be(42);
+    }
 }

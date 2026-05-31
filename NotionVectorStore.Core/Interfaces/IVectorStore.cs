@@ -10,4 +10,5 @@ public interface IVectorStore
     Task<DateTimeOffset?> GetPageLastEditedAsync(string collection, string pageId, CancellationToken cancellationToken = default);
     Task DeletePageAsync(string collection, string pageId, CancellationToken cancellationToken = default);
     Task<IReadOnlySet<string>> GetIndexedPageIdsAsync(string collection, CancellationToken cancellationToken = default);
+    Task<int> GetChunkCountAsync(string collection, CancellationToken cancellationToken = default);
 }

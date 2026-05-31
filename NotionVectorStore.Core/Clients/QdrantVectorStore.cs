@@ -134,6 +134,20 @@ public class QdrantVectorStore(HttpClient httpClient) : IVectorStore
         return pageIds;
     }
 
+    public async Task<int> GetChunkCountAsync(string collection, CancellationToken cancellationToken = default)
+    {
+        var response = await httpClient.GetAsync($"/collections/{collection}", cancellationToken);
+        if (!response.IsSuccessStatusCode) return 0;
+        var result = await response.Content.ReadFromJsonAsync<QdrantCollectionInfoResponse>(cancellationToken: cancellationToken);
+        return result?.Result?.VectorsCount ?? 0;
+    }
+
+    private record QdrantCollectionInfoResponse(
+        [property: JsonPropertyName("result")] QdrantCollectionResult? Result);
+
+    private record QdrantCollectionResult(
+        [property: JsonPropertyName("vectors_count")] int VectorsCount);
+
     private record QdrantSearchResponse(
         [property: JsonPropertyName("result")] List<QdrantScoredPoint> Result);
 
