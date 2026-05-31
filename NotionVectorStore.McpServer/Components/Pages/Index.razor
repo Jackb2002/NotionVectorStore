@@ -1,0 +1,58 @@
+@page "/"
+@rendermode InteractiveServer
+@inject SyncService SyncService
+@inject WikiStatsService StatsService
+@inject ISettingsService SettingsService
+@implements IDisposable
+
+<PageTitle>Wiki Search</PageTitle>
+
+<div class="page">
+    <StatsBar Stats="@_stats"
+              LastSyncTime="@SyncService.LastSyncTime"
+              NextSyncTime="@SyncService.NextSyncTime"
+              IsRunning="@SyncService.IsRunning"
+              LastSyncError="@SyncService.LastSyncError"
+              OnSyncNow="HandleSyncNow"
+              OnSettingsToggle="ToggleSettings" />
+
+    @if (_showSettings)
+    {
+        <SettingsPanel Settings="@_settings" OnSave="HandleSettingsSaved" />
+    }
+
+    <SearchResults />
+</div>
+
+@code {
+    private WikiStats? _stats;
+    private WikiSettings _settings = null!;
+    private bool _showSettings;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _settings = SettingsService.GetSettings();
+        _stats = await StatsService.GetStatsAsync();
+        SyncService.StateChanged += HandleStateChanged;
+    }
+
+    private async void HandleStateChanged()
+    {
+        StatsService.InvalidateCache();
+        _stats = await StatsService.GetStatsAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task HandleSyncNow() => await SyncService.TriggerAsync();
+
+    private void ToggleSettings() => _showSettings = !_showSettings;
+
+    private async Task HandleSettingsSaved(WikiSettings settings)
+    {
+        await SettingsService.SaveAsync(settings);
+        _settings = settings;
+        _showSettings = false;
+    }
+
+    public void Dispose() => SyncService.StateChanged -= HandleStateChanged;
+}
