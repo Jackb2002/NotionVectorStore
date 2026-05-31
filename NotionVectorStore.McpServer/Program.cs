@@ -50,7 +50,7 @@ builder.Services.AddTransient<IngestPipelineBase, IngestPipeline>();
 // UI services
 builder.Services.AddSingleton<ISettingsService, SettingsService>();
 builder.Services.AddScoped<WikiSearchService>();
-builder.Services.AddScoped<WikiStatsService>();
+// WikiStatsService is registered via AddHttpClient<WikiStatsService> above (typed client, Transient)
 builder.Services.AddSingleton<SyncService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SyncService>());
 
