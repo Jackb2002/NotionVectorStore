@@ -46,9 +46,13 @@
     private int _topK;
     private string _syncSchedule = "";
     private string? _saveError;
+    private bool _initialized;
 
     protected override void OnParametersSet()
     {
+        // Only initialize from Settings once — prevents parent re-renders from wiping in-progress edits.
+        if (_initialized) return;
+        _initialized = true;
         _pageIds = string.Join(",", Settings.NotionPageIds);
         _databaseIds = string.Join(",", Settings.NotionDatabaseIds);
         _chunkSize = Settings.ChunkSize;
@@ -59,6 +63,11 @@
 
     private async Task Save()
     {
+        if (!TimeOnly.TryParse(_syncSchedule, out _))
+        {
+            _saveError = "Sync Schedule must be in HH:mm format (e.g. 02:00)";
+            return;
+        }
         try
         {
             var settings = new WikiSettings(

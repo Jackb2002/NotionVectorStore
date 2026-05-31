@@ -36,11 +36,14 @@
         SyncService.StateChanged += HandleStateChanged;
     }
 
-    private async void HandleStateChanged()
+    private void HandleStateChanged()
     {
-        StatsService.InvalidateCache();
-        _stats = await StatsService.GetStatsAsync();
-        await InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(async () =>
+        {
+            StatsService.InvalidateCache();
+            _stats = await StatsService.GetStatsAsync();
+            StateHasChanged();
+        });
     }
 
     private async Task HandleSyncNow() => await SyncService.TriggerAsync();
