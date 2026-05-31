@@ -16,6 +16,7 @@ public class WikiSearchService(IEmbeddingClient embeddingClient, IVectorStore ve
     public async Task<IReadOnlyList<WikiSearchResult>> SearchAsync(
         string query, int topK, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(query)) return [];
         var embedding = await embeddingClient.EmbedAsync(query, cancellationToken);
         var results = await vectorStore.SearchAsync(Collection, embedding, topK, cancellationToken);
         return results.Select(r => new WikiSearchResult(
