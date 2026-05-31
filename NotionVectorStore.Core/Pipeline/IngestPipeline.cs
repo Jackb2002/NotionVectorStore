@@ -65,7 +65,7 @@ public class IngestPipeline(
         var stored = await vectorStore.GetPageLastEditedAsync(Collection, page.Id, cancellationToken);
         if (stored.HasValue && stored.Value >= page.LastEditedTime)
         {
-            logger.LogInformation("  → skipped (unchanged)", page.Title);
+            logger.LogInformation("  → skipped (unchanged) {PageTitle}", page.Title);
             return;
         }
 
