@@ -10,8 +10,8 @@ public sealed class SearchNotionTool(IEmbeddingClient embeddingClient, IVectorSt
 {
     private const string Collection = "notion_chunks";
 
-    [McpServerTool(Name = "search_notion")]
-    [Description("Search Notion pages using semantic similarity. Returns the most relevant text chunks.")]
+    [McpServerTool(Name = "search_wiki")]
+    [Description("Semantically search the internal company wiki (indexed from Notion). Returns the most relevant text chunks for a given query.")]
     public async Task<SearchResponse> SearchAsync(
         [Description("The search query")] string query,
         [Description("Number of results to return")] int top_k = 5,
