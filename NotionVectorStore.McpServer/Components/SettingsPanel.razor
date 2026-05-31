@@ -1,0 +1,82 @@
+<div class="settings-panel">
+    <div class="settings-title">SETTINGS</div>
+    <div class="settings-grid">
+        <div class="field">
+            <label class="field-label">Notion Root Page IDs (comma-separated)</label>
+            <input @bind="_pageIds" class="field-input" placeholder="35fde018...,abcd1234..." />
+        </div>
+        <div class="field">
+            <label class="field-label">Sync Schedule (HH:mm, daily)</label>
+            <input @bind="_syncSchedule" class="field-input" placeholder="02:00" />
+        </div>
+        <div class="field">
+            <label class="field-label">Chunk Size (words)</label>
+            <input @bind="_chunkSize" type="number" min="50" max="1000" class="field-input" />
+        </div>
+        <div class="field">
+            <label class="field-label">Results per Search</label>
+            <input @bind="_topK" type="number" min="1" max="20" class="field-input" />
+        </div>
+        <div class="field">
+            <label class="field-label">Notion Database IDs (comma-separated)</label>
+            <input @bind="_databaseIds" class="field-input" placeholder="db-id-1,db-id-2" />
+        </div>
+        <div class="field">
+            <label class="field-label">Chunk Overlap (words)</label>
+            <input @bind="_chunkOverlap" type="number" min="0" max="200" class="field-input" />
+        </div>
+    </div>
+    <div class="settings-actions">
+        <button class="btn-primary" @onclick="Save">Save</button>
+    </div>
+    @if (_saveError is not null)
+    {
+        <div class="save-error">⚠ @_saveError</div>
+    }
+</div>
+
+@code {
+    [Parameter] public WikiSettings Settings { get; set; } = null!;
+    [Parameter] public EventCallback<WikiSettings> OnSave { get; set; }
+
+    private string _pageIds = "";
+    private string _databaseIds = "";
+    private int _chunkSize;
+    private int _chunkOverlap;
+    private int _topK;
+    private string _syncSchedule = "";
+    private string? _saveError;
+
+    protected override void OnParametersSet()
+    {
+        _pageIds = string.Join(",", Settings.NotionPageIds);
+        _databaseIds = string.Join(",", Settings.NotionDatabaseIds);
+        _chunkSize = Settings.ChunkSize;
+        _chunkOverlap = Settings.ChunkOverlap;
+        _topK = Settings.TopK;
+        _syncSchedule = Settings.SyncSchedule;
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            var settings = new WikiSettings(
+                NotionPageIds: Split(_pageIds),
+                NotionDatabaseIds: Split(_databaseIds),
+                ChunkSize: _chunkSize,
+                ChunkOverlap: _chunkOverlap,
+                TopK: _topK,
+                SyncSchedule: _syncSchedule);
+            await OnSave.InvokeAsync(settings);
+            _saveError = null;
+        }
+        catch (Exception ex)
+        {
+            _saveError = ex.Message;
+        }
+    }
+
+    private static string[] Split(string value) =>
+        value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}

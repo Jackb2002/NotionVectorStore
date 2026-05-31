@@ -1,0 +1,103 @@
+@inject WikiSearchService SearchService
+@inject ISettingsService SettingsService
+
+<div class="search-section">
+    <div class="search-box-row">
+        <input @bind="_query"
+               @bind:event="oninput"
+               @onkeydown="HandleKeyDown"
+               placeholder="Search your wiki... (e.g. &quot;how does Nuvei work?&quot;)"
+               class="search-input" />
+        <button class="btn-search" @onclick="SearchAsync" disabled="@_loading">Search</button>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="search-status">Searching...</div>
+    }
+    else if (_searched && _results.Count == 0)
+    {
+        <div class="search-status">No results for "@_lastQuery"</div>
+    }
+    else if (_results.Count > 0)
+    {
+        <div class="results-layout">
+            <div class="results-list">
+                <div class="results-label">RESULTS</div>
+                @for (var i = 0; i < _results.Count; i++)
+                {
+                    var idx = i;
+                    var r = _results[i];
+                    <div class="result-card @(_selectedIndex == idx ? "selected" : "")"
+                         @onclick="() => SelectResult(idx)">
+                        <div class="result-title">@r.PageTitle</div>
+                        <div class="result-score @ScoreClass(r.Score)">@FormatScore(r.Score) match</div>
+                        <div class="result-preview">@Truncate(r.Text, 80)</div>
+                    </div>
+                }
+            </div>
+
+            @if (_selected is not null)
+            {
+                <div class="result-detail">
+                    <div class="detail-header">
+                        <div>
+                            <div class="detail-title">@_selected.PageTitle</div>
+                            <div class="result-score @ScoreClass(_selected.Score)">@FormatScore(_selected.Score) semantic match</div>
+                        </div>
+                        <a href="@_selected.NotionUrl" target="_blank" class="btn-notion">↗ Open in Notion</a>
+                    </div>
+                    <div class="detail-text">@_selected.Text</div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private string _query = "";
+    private string _lastQuery = "";
+    private IReadOnlyList<WikiSearchResult> _results = [];
+    private int _selectedIndex;
+    private WikiSearchResult? _selected;
+    private bool _loading;
+    private bool _searched;
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_query)) return;
+        _loading = true;
+        _searched = false;
+        _lastQuery = _query;
+        StateHasChanged();
+
+        try
+        {
+            var topK = SettingsService.GetSettings().TopK;
+            _results = await SearchService.SearchAsync(_query, topK);
+            _selectedIndex = 0;
+            _selected = _results.Count > 0 ? _results[0] : null;
+            _searched = true;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void SelectResult(int index)
+    {
+        _selectedIndex = index;
+        _selected = _results[index];
+    }
+
+    private static string FormatScore(double score) => $"{score * 100:F0}%";
+    private static string ScoreClass(double score) => score >= 0.8 ? "score-high" : score >= 0.6 ? "score-medium" : "score-low";
+    private static string Truncate(string text, int max) =>
+        text.Length <= max ? text : text[..max] + "…";
+}

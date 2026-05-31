@@ -1,0 +1,56 @@
+<div class="stats-bar">
+    <div class="stats-header">
+        <span class="logo">⬡ Wiki</span>
+        <div class="health-controls">
+            @if (Stats is not null)
+            {
+                <span class="health-pill @(Stats.QdrantHealthy ? "healthy" : "unhealthy")">● Qdrant</span>
+                <span class="health-pill @(Stats.OllamaHealthy ? "healthy" : "unhealthy")">● Ollama</span>
+            }
+            <button class="btn-secondary" @onclick="OnSettingsToggle">⚙ Settings</button>
+            <button class="btn-primary" @onclick="OnSyncNow" disabled="@IsRunning">
+                @(IsRunning ? "⟳ Syncing..." : "🔄 Sync Now")
+            </button>
+        </div>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-value">@(Stats?.PageCount ?? 0)</div>
+            <div class="stat-label">pages indexed</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@(Stats?.ChunkCount ?? 0)</div>
+            <div class="stat-label">chunks stored</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@FormatLastSync()</div>
+            <div class="stat-label">last synced</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@FormatNextSync()</div>
+            <div class="stat-label">next sync</div>
+        </div>
+    </div>
+
+    @if (LastSyncError is not null)
+    {
+        <div class="sync-error">⚠ Sync failed: @LastSyncError</div>
+    }
+</div>
+
+@code {
+    [Parameter] public WikiStats? Stats { get; set; }
+    [Parameter] public DateTimeOffset? LastSyncTime { get; set; }
+    [Parameter] public DateTimeOffset? NextSyncTime { get; set; }
+    [Parameter] public bool IsRunning { get; set; }
+    [Parameter] public string? LastSyncError { get; set; }
+    [Parameter] public EventCallback OnSyncNow { get; set; }
+    [Parameter] public EventCallback OnSettingsToggle { get; set; }
+
+    private string FormatLastSync() =>
+        LastSyncTime.HasValue ? LastSyncTime.Value.LocalDateTime.ToString("HH:mm") : "Never";
+
+    private string FormatNextSync() =>
+        NextSyncTime.HasValue ? NextSyncTime.Value.LocalDateTime.ToString("HH:mm 'nightly'") : "—";
+}
