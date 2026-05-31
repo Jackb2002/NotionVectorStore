@@ -94,7 +94,7 @@ public class SyncServiceTests
 
         await svc.TriggerAsync();
 
-        fired.Should().BeGreaterThanOrEqualTo(1);
+        fired.Should().Be(2); // fires once at start, once at end
     }
 
     [Fact]

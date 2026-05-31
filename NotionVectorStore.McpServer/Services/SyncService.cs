@@ -10,6 +10,8 @@ public class SyncService(
     ISettingsService settingsService,
     ILogger<SyncService> logger) : BackgroundService
 {
+    private readonly SemaphoreSlim _runLock = new(1, 1);
+
     public event Action? StateChanged;
     public DateTimeOffset? LastSyncTime { get; private set; }
     public string? LastSyncError { get; private set; }
@@ -28,8 +30,9 @@ public class SyncService(
 
     public async Task TriggerAsync(CancellationToken cancellationToken = default)
     {
-        if (IsRunning) return;
-        await RunSyncAsync(cancellationToken);
+        if (!await _runLock.WaitAsync(0, cancellationToken)) return;
+        try { await RunSyncAsync(cancellationToken); }
+        finally { _runLock.Release(); }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -42,8 +45,11 @@ public class SyncService(
             var schedule = settingsService.GetSettings().SyncSchedule;
             if (!TimeOnly.TryParse(schedule, out var time)) continue;
             var now = TimeOnly.FromDateTime(DateTime.Now);
-            if (now.Hour == time.Hour && now.Minute == time.Minute)
-                await RunSyncAsync(stoppingToken);
+            if (now.Hour != time.Hour || now.Minute != time.Minute) continue;
+
+            if (!await _runLock.WaitAsync(0, stoppingToken)) continue;
+            try { await RunSyncAsync(stoppingToken); }
+            finally { _runLock.Release(); }
         }
     }
 
