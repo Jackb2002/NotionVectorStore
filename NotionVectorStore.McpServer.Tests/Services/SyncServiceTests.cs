@@ -14,18 +14,20 @@ public class SyncServiceTests
         var pipeline = Substitute.For<IngestPipelineBase>();
         var settings = Substitute.For<ISettingsService>();
         settings.GetSettings().Returns(new WikiSettings(
-            NotionPageIds: ["page-1"],
             NotionDatabaseIds: [],
             ChunkSize: 200,
             ChunkOverlap: 20,
             TopK: 5,
             SyncSchedule: "02:00"));
 
+        var pageTree = Substitute.For<IPageTreeService>();
+        pageTree.GetCheckedPageIds().Returns(["page-1"]);
+
         var services = new ServiceCollection()
             .AddTransient(_ => pipeline)
             .BuildServiceProvider();
 
-        var svc = new SyncService(services, settings, new NullLogger<SyncService>());
+        var svc = new SyncService(services, settings, pageTree, new NullLogger<SyncService>());
         return (svc, pipeline, settings);
     }
 

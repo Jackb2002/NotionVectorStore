@@ -8,6 +8,7 @@ namespace NotionVectorStore.McpServer.Services;
 public class SyncService(
     IServiceProvider services,
     ISettingsService settingsService,
+    IPageTreeService pageTreeService,
     ILogger<SyncService> logger) : BackgroundService
 {
     private readonly SemaphoreSlim _runLock = new(1, 1);
@@ -64,7 +65,8 @@ public class SyncService(
             using var scope = services.CreateScope();
             var pipeline = scope.ServiceProvider.GetRequiredService<IngestPipelineBase>();
             var settings = settingsService.GetSettings();
-            await pipeline.RunAsync(settings.NotionDatabaseIds, settings.NotionPageIds, cancellationToken);
+            var pageIds = pageTreeService.GetCheckedPageIds();
+            await pipeline.RunAsync(settings.NotionDatabaseIds, pageIds, cancellationToken);
             LastSyncTime = DateTimeOffset.UtcNow;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

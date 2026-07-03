@@ -17,7 +17,14 @@
     }
     else if (_searched && _results.Count == 0)
     {
-        <div class="search-status">No results for "@_lastQuery"</div>
+        if(_errorExperienced)
+        {
+            <div class="search-status search-status-error">There was an error when searching for "@_lastQuery"</div>
+        }
+        else
+        {
+            <div class="search-status">No results for "@_lastQuery"</div>
+        }
     }
     else if (_results.Count > 0)
     {
@@ -61,6 +68,7 @@
     private int _selectedIndex;
     private WikiSearchResult? _selected;
     private bool _loading;
+    private bool _errorExperienced;
     private bool _searched;
 
     private async Task HandleKeyDown(KeyboardEventArgs e)
@@ -73,6 +81,7 @@
         if (string.IsNullOrWhiteSpace(_query)) return;
         _loading = true;
         _searched = false;
+        _errorExperienced = false;
         _lastQuery = _query;
         StateHasChanged();
 
@@ -82,6 +91,14 @@
             _results = await SearchService.SearchAsync(_query, topK);
             _selectedIndex = 0;
             _selected = _results.Count > 0 ? _results[0] : null;
+            _searched = true;
+        }
+        catch (Exception ex)
+        {
+            _errorExperienced = true;
+            Console.Error.WriteLine($"Error during search: {ex.Message}");
+            _results = [];
+            _selected = null;
             _searched = true;
         }
         finally

@@ -10,7 +10,8 @@ public class IngestPipeline(
     IEmbeddingClient embeddingClient,
     IVectorStore vectorStore,
     TextChunker chunker,
-    ILogger<IngestPipeline> logger) : IngestPipelineBase
+    ILogger<IngestPipeline> logger,
+    int embeddingConcurrency = 4) : IngestPipelineBase
 {
     private const string Collection = "notion_chunks";
     private const int VectorSize = 768;
@@ -35,19 +36,13 @@ public class IngestPipeline(
             }
         }
 
-        foreach (var rootId in pageIds)
+        var pageIdList = pageIds.ToList();
+        for (var i = 0; i < pageIdList.Count; i++)
         {
-            logger.LogInformation("Syncing page tree {PageId}", rootId);
-            var pages = await notionClient.GetDescendantPagesAsync(rootId, cancellationToken);
-            logger.LogInformation("Found {Count} pages in tree", pages.Count);
-
-            for (var i = 0; i < pages.Count; i++)
-            {
-                var page = pages[i];
-                logger.LogInformation("[{Current}/{Total}] {PageTitle}", i + 1, pages.Count, page.Title);
-                await IngestPageAsync(page, useContentOnly: true, cancellationToken);
-                processedPageIds.Add(page.Id);
-            }
+            var page = await notionClient.GetPageAsync(pageIdList[i], cancellationToken);
+            logger.LogInformation("[{Current}/{Total}] {PageTitle}", i + 1, pageIdList.Count, page.Title);
+            await IngestPageAsync(page, useContentOnly: true, cancellationToken);
+            processedPageIds.Add(page.Id);
         }
 
         var indexedIds = await vectorStore.GetIndexedPageIdsAsync(Collection, cancellationToken);
@@ -86,14 +81,17 @@ public class IngestPipeline(
 
         var chunks = chunker.Chunk(text);
         var now = DateTimeOffset.UtcNow;
-        var points = new List<VectorPoint>(chunks.Count);
+        var points = new VectorPoint[chunks.Count];
 
-        for (var i = 0; i < chunks.Count; i++)
-        {
-            var embedding = await embeddingClient.EmbedAsync(chunks[i], cancellationToken);
-            points.Add(new VectorPoint(Guid.NewGuid(), embedding,
-                new ChunkMetadata(page.Id, page.Title, i, chunks[i], now, page.LastEditedTime)));
-        }
+        await Parallel.ForEachAsync(
+            Enumerable.Range(0, chunks.Count),
+            new ParallelOptions { MaxDegreeOfParallelism = embeddingConcurrency, CancellationToken = cancellationToken },
+            async (i, ct) =>
+            {
+                var embedding = await embeddingClient.EmbedAsync(chunks[i], ct);
+                points[i] = new VectorPoint(Guid.NewGuid(), embedding,
+                    new ChunkMetadata(page.Id, page.Title, i, chunks[i], now, page.LastEditedTime));
+            });
 
         await vectorStore.UpsertAsync(Collection, points, cancellationToken);
         logger.LogInformation("  → ingested ({ChunkCount} chunks)", chunks.Count);

@@ -70,20 +70,25 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
         return blocks;
     }
 
-    public async Task<IReadOnlyList<NotionPage>> GetDescendantPagesAsync(string pageId, CancellationToken cancellationToken = default)
+    public async Task<NotionPage> GetPageAsync(string pageId, CancellationToken cancellationToken = default)
     {
-        var rootResponse = await SendWithRetryAsync(
+        var response = await SendWithRetryAsync(
             () => httpClient.GetAsync($"/v1/pages/{pageId}", cancellationToken),
             cancellationToken);
-        var rootPage = await rootResponse.Content.ReadFromJsonAsync<NotionPageResult>(cancellationToken: cancellationToken)
+        var data = await response.Content.ReadFromJsonAsync<NotionPageResult>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("Null page response from Notion");
-
-        var pages = new List<NotionPage> { new NotionPage(pageId, ExtractTitle(rootPage), rootPage.LastEditedTime) };
-        await CollectDescendantPagesAsync(pageId, pages, cancellationToken);
-        return pages;
+        return new NotionPage(pageId, ExtractTitle(data), data.LastEditedTime);
     }
 
-    private async Task CollectDescendantPagesAsync(string blockId, List<NotionPage> pages, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<PageTreeNode>> GetPageTreeAsync(string rootPageId, CancellationToken cancellationToken = default)
+    {
+        var rootPage = await GetPageAsync(rootPageId, cancellationToken);
+        var nodes = new List<PageTreeNode> { new PageTreeNode(rootPage.Id, rootPage.Title, null, true) };
+        await CollectPageTreeAsync(rootPageId, rootPageId, nodes, cancellationToken);
+        return nodes;
+    }
+
+    private async Task CollectPageTreeAsync(string blockId, string parentPageId, List<PageTreeNode> nodes, CancellationToken cancellationToken)
     {
         string? cursor = null;
         var hasMore = true;
@@ -105,13 +110,9 @@ public class NotionApiClient(HttpClient httpClient) : INotionClient
             {
                 if (block.Type == "child_page")
                 {
-                    var childResponse = await SendWithRetryAsync(
-                        () => httpClient.GetAsync($"/v1/pages/{block.Id}", cancellationToken),
-                        cancellationToken);
-                    var childData = await childResponse.Content.ReadFromJsonAsync<NotionPageResult>(cancellationToken: cancellationToken)
-                        ?? throw new InvalidOperationException("Null page response from Notion");
-                    pages.Add(new NotionPage(block.Id, ExtractTitle(childData), childData.LastEditedTime));
-                    await CollectDescendantPagesAsync(block.Id, pages, cancellationToken);
+                    var childPage = await GetPageAsync(block.Id, cancellationToken);
+                    nodes.Add(new PageTreeNode(block.Id, childPage.Title, parentPageId, true));
+                    await CollectPageTreeAsync(block.Id, block.Id, nodes, cancellationToken);
                 }
             }
 

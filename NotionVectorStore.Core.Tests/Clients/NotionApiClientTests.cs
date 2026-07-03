@@ -184,7 +184,30 @@ public class NotionApiClientTests
     }
 
     [Fact]
-    public async Task GetDescendantPagesAsync_ReturnsRootAndAllDescendants()
+    public async Task GetPageAsync_ReturnsPageWithTitleAndLastEditedTime()
+    {
+        var json = """
+            {
+              "id": "page-abc",
+              "last_edited_time": "2026-05-01T12:00:00.000Z",
+              "properties": {
+                "Name": { "title": [{"plain_text": "My Page"}] }
+              }
+            }
+            """;
+        var handler = new FakeHttpMessageHandler(json);
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.notion.com") };
+        var client = new NotionApiClient(httpClient);
+
+        var page = await client.GetPageAsync("page-abc");
+
+        page.Id.Should().Be("page-abc");
+        page.Title.Should().Be("My Page");
+        page.LastEditedTime.Should().Be(DateTimeOffset.Parse("2026-05-01T12:00:00.000Z"));
+    }
+
+    [Fact]
+    public async Task GetPageTreeAsync_ReturnsRootAndAllDescendants_WithParentIds()
     {
         var rootPageJson = """
             {
@@ -262,18 +285,19 @@ public class NotionApiClientTests
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.notion.com") };
         var client = new NotionApiClient(httpClient);
 
-        var pages = await client.GetDescendantPagesAsync("root-id");
+        var nodes = await client.GetPageTreeAsync("root-id");
 
-        pages.Should().HaveCount(3);
-        pages[0].Id.Should().Be("root-id");
-        pages[0].Title.Should().Be("The Wiki");
-        pages[0].LastEditedTime.Should().Be(DateTimeOffset.Parse("2026-05-01T10:00:00.000Z"));
-        pages[1].Id.Should().Be("child-id");
-        pages[1].Title.Should().Be("Child Page");
-        pages[1].LastEditedTime.Should().Be(DateTimeOffset.Parse("2026-05-02T10:00:00.000Z"));
-        pages[2].Id.Should().Be("grandchild-id");
-        pages[2].Title.Should().Be("Grandchild Page");
-        pages[2].LastEditedTime.Should().Be(DateTimeOffset.Parse("2026-05-03T10:00:00.000Z"));
+        nodes.Should().HaveCount(3);
+        nodes[0].Id.Should().Be("root-id");
+        nodes[0].Title.Should().Be("The Wiki");
+        nodes[0].ParentId.Should().BeNull();
+        nodes[0].Checked.Should().BeTrue();
+        nodes[1].Id.Should().Be("child-id");
+        nodes[1].Title.Should().Be("Child Page");
+        nodes[1].ParentId.Should().Be("root-id");
+        nodes[2].Id.Should().Be("grandchild-id");
+        nodes[2].Title.Should().Be("Grandchild Page");
+        nodes[2].ParentId.Should().Be("child-id");
     }
 
     [Fact]

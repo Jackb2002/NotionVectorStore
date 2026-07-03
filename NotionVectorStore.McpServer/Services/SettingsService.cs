@@ -31,7 +31,6 @@ public class SettingsService : ISettingsService
     }
 
     private static WikiSettings BuildFromEnv(IConfiguration config) => new(
-        NotionPageIds: Split(config["NOTION_PAGE_IDS"]),
         NotionDatabaseIds: Split(config["NOTION_DATABASE_IDS"]),
         ChunkSize: config.GetValue("CHUNK_SIZE", 200),
         ChunkOverlap: config.GetValue("CHUNK_OVERLAP", 20),

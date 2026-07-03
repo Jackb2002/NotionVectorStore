@@ -1,0 +1,23 @@
+@using NotionVectorStore.Core.Models
+
+<ul class="page-tree-list">
+    @foreach (var node in Children)
+    {
+        <li class="page-tree-item">
+            <label class="page-tree-label">
+                <input type="checkbox" checked="@node.Checked"
+                       @onchange="@(e => OnToggle.InvokeAsync((node.Id, (bool)e.Value!)))" />
+                @node.Title
+            </label>
+            <PageTreeView Nodes="Nodes" ParentId="@node.Id" OnToggle="OnToggle" />
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PageTreeNode> Nodes { get; set; } = [];
+    [Parameter] public string? ParentId { get; set; }
+    [Parameter, EditorRequired] public EventCallback<(string PageId, bool Value)> OnToggle { get; set; }
+
+    private IEnumerable<PageTreeNode> Children => Nodes.Where(n => n.ParentId == ParentId);
+}

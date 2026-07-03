@@ -1,10 +1,8 @@
+@inject IPageTreeService PageTreeService
+
 <div class="settings-panel">
     <div class="settings-title">SETTINGS</div>
     <div class="settings-grid">
-        <div class="field">
-            <label class="field-label">Notion Root Page IDs (comma-separated)</label>
-            <input @bind="_pageIds" class="field-input" placeholder="35fde018...,abcd1234..." />
-        </div>
         <div class="field">
             <label class="field-label">Sync Schedule (HH:mm, daily)</label>
             <input @bind="_syncSchedule" class="field-input" placeholder="02:00" />
@@ -33,13 +31,26 @@
     {
         <div class="save-error">⚠ @_saveError</div>
     }
+
+    <div class="settings-title page-tree-title">PAGE TREE</div>
+    <div class="page-tree-map-row">
+        <input @bind="_rootPageId" class="field-input" placeholder="Notion root page ID" />
+        <button class="btn-primary" @onclick="MapTree" disabled="@_mapping">Map Tree</button>
+    </div>
+    @if (_mapError is not null)
+    {
+        <div class="save-error">⚠ @_mapError</div>
+    }
+    @if (_tree is not null)
+    {
+        <PageTreeView Nodes="_tree.Nodes" OnToggle="HandleToggle" />
+    }
 </div>
 
 @code {
     [Parameter] public WikiSettings Settings { get; set; } = null!;
     [Parameter] public EventCallback<WikiSettings> OnSave { get; set; }
 
-    private string _pageIds = "";
     private string _databaseIds = "";
     private int _chunkSize;
     private int _chunkOverlap;
@@ -48,17 +59,24 @@
     private string? _saveError;
     private bool _initialized;
 
+    private string _rootPageId = "";
+    private PageTree? _tree;
+    private bool _mapping;
+    private string? _mapError;
+
     protected override void OnParametersSet()
     {
         // Only initialize from Settings once — prevents parent re-renders from wiping in-progress edits.
         if (_initialized) return;
         _initialized = true;
-        _pageIds = string.Join(",", Settings.NotionPageIds);
         _databaseIds = string.Join(",", Settings.NotionDatabaseIds);
         _chunkSize = Settings.ChunkSize;
         _chunkOverlap = Settings.ChunkOverlap;
         _topK = Settings.TopK;
         _syncSchedule = Settings.SyncSchedule;
+
+        _tree = PageTreeService.GetTree();
+        _rootPageId = _tree?.RootPageId ?? "";
     }
 
     private async Task Save()
@@ -71,7 +89,6 @@
         try
         {
             var settings = new WikiSettings(
-                NotionPageIds: Split(_pageIds),
                 NotionDatabaseIds: Split(_databaseIds),
                 ChunkSize: _chunkSize,
                 ChunkOverlap: _chunkOverlap,
@@ -84,6 +101,31 @@
         {
             _saveError = ex.Message;
         }
+    }
+
+    private async Task MapTree()
+    {
+        if (string.IsNullOrWhiteSpace(_rootPageId)) return;
+        _mapping = true;
+        _mapError = null;
+        try
+        {
+            _tree = await PageTreeService.MapTreeAsync(_rootPageId);
+        }
+        catch (Exception ex)
+        {
+            _mapError = ex.Message;
+        }
+        finally
+        {
+            _mapping = false;
+        }
+    }
+
+    private async Task HandleToggle((string PageId, bool Value) toggle)
+    {
+        await PageTreeService.SetCheckedAsync(toggle.PageId, toggle.Value);
+        _tree = PageTreeService.GetTree();
     }
 
     private static string[] Split(string value) =>

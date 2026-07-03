@@ -206,4 +206,64 @@ public class IngestPipelineTests
         await _store.Received(1).DeletePageAsync("notion_chunks", "page-removed", Arg.Any<CancellationToken>());
         await _store.DidNotReceive().DeletePageAsync("notion_chunks", "page-kept", Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task RunAsync_PageIds_FetchesEachPageDirectly_UsingContentOnly()
+    {
+        SetupDefaultVectorStoreMocks();
+        _notion.GetPageAsync("p1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new NotionPage("p1", "Tree Page", DateTimeOffset.UtcNow)));
+        _notion.GetPageContentAsync("p1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<NotionBlock>>(
+                [new NotionBlock("b1", "paragraph", "some tree page content here", false)]));
+        _embedding.EmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new float[] { 0.1f }));
+
+        await CreateSut().RunAsync([], ["p1"]);
+
+        await _notion.Received(1).GetPageAsync("p1", Arg.Any<CancellationToken>());
+        await _notion.Received(1).GetPageContentAsync("p1", Arg.Any<CancellationToken>());
+        await _notion.DidNotReceive().GetAllBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _store.Received(1).UpsertAsync("notion_chunks", Arg.Any<IReadOnlyList<VectorPoint>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RunAsync_PageIds_DoesNotCrawlDescendants()
+    {
+        SetupDefaultVectorStoreMocks();
+        _notion.GetPageAsync("p1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new NotionPage("p1", "Tree Page", DateTimeOffset.UtcNow)));
+        _notion.GetPageContentAsync("p1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<NotionBlock>>([]));
+
+        await CreateSut().RunAsync([], ["p1"]);
+
+        await _notion.DidNotReceive().GetPageTreeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RunAsync_MultipleChunks_EmbedsAllAndPreservesChunkOrder()
+    {
+        SetupDefaultVectorStoreMocks();
+        _notion.QueryDatabaseAsync("db-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<NotionPage>>(
+                [new NotionPage("p1", "Long Page", DateTimeOffset.UtcNow)]));
+        _notion.GetAllBlocksAsync("p1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<NotionBlock>>(
+                [new NotionBlock("b1", "paragraph",
+                    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen", false)]));
+        _embedding.EmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult(new float[] { ci.Arg<string>().Length }));
+
+        IReadOnlyList<VectorPoint>? capturedPoints = null;
+        await _store.UpsertAsync(Arg.Any<string>(), Arg.Do<IReadOnlyList<VectorPoint>>(pts => capturedPoints = pts), Arg.Any<CancellationToken>());
+
+        await CreateSut().RunAsync(["db-1"], []);
+
+        capturedPoints.Should().NotBeNull();
+        capturedPoints!.Count.Should().BeGreaterThan(1);
+        capturedPoints.Select(p => p.Metadata.ChunkIndex).Should().BeInAscendingOrder();
+        for (var i = 0; i < capturedPoints.Count; i++)
+            capturedPoints[i].Metadata.ChunkIndex.Should().Be(i);
+    }
 }

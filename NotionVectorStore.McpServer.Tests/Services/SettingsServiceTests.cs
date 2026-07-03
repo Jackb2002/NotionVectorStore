@@ -25,7 +25,6 @@ public class SettingsServiceTests : IDisposable
         s.ChunkOverlap.Should().Be(20);
         s.TopK.Should().Be(5);
         s.SyncSchedule.Should().Be("02:00");
-        s.NotionPageIds.Should().BeEmpty();
         s.NotionDatabaseIds.Should().BeEmpty();
     }
 
@@ -35,7 +34,7 @@ public class SettingsServiceTests : IDisposable
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["NOTION_PAGE_IDS"] = "page-a,page-b",
+                ["NOTION_DATABASE_IDS"] = "db-a,db-b",
                 ["CHUNK_SIZE"] = "300",
                 ["SYNC_SCHEDULE"] = "03:30"
             })
@@ -44,7 +43,7 @@ public class SettingsServiceTests : IDisposable
         var svc = new SettingsService(config, settingsPath: _tempFile);
         var s = svc.GetSettings();
 
-        s.NotionPageIds.Should().BeEquivalentTo(["page-a", "page-b"]);
+        s.NotionDatabaseIds.Should().BeEquivalentTo(["db-a", "db-b"]);
         s.ChunkSize.Should().Be(300);
         s.SyncSchedule.Should().Be("03:30");
     }
@@ -54,7 +53,6 @@ public class SettingsServiceTests : IDisposable
     {
         var svc = new SettingsService(_emptyConfig, settingsPath: _tempFile);
         var toSave = new WikiSettings(
-            NotionPageIds: ["p1", "p2"],
             NotionDatabaseIds: ["db1"],
             ChunkSize: 150,
             ChunkOverlap: 15,
@@ -64,7 +62,6 @@ public class SettingsServiceTests : IDisposable
         await svc.SaveAsync(toSave);
         var loaded = svc.GetSettings();
 
-        loaded.NotionPageIds.Should().BeEquivalentTo(toSave.NotionPageIds);
         loaded.NotionDatabaseIds.Should().BeEquivalentTo(toSave.NotionDatabaseIds);
         loaded.ChunkSize.Should().Be(toSave.ChunkSize);
         loaded.ChunkOverlap.Should().Be(toSave.ChunkOverlap);
@@ -76,14 +73,13 @@ public class SettingsServiceTests : IDisposable
     [Fact]
     public void GetSettings_WhenFileExists_LoadsFromFile()
     {
-        var saved = new WikiSettings(["pg1"], [], 100, 10, 3, "01:00");
+        var saved = new WikiSettings([], 100, 10, 3, "01:00");
         var json = System.Text.Json.JsonSerializer.Serialize(saved);
         File.WriteAllText(_tempFile, json);
 
         var svc = new SettingsService(_emptyConfig, settingsPath: _tempFile);
         var loaded = svc.GetSettings();
 
-        loaded.NotionPageIds.Should().BeEquivalentTo(saved.NotionPageIds);
         loaded.NotionDatabaseIds.Should().BeEquivalentTo(saved.NotionDatabaseIds);
         loaded.ChunkSize.Should().Be(saved.ChunkSize);
         loaded.ChunkOverlap.Should().Be(saved.ChunkOverlap);
