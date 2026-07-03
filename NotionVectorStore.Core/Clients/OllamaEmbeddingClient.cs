@@ -23,10 +23,23 @@ public class OllamaEmbeddingClient(HttpClient httpClient) : IEmbeddingClient
 
         for (var attempt = 0; attempt <= maxRetries; attempt++)
         {
-            var response = await httpClient.PostAsJsonAsync(
+            HttpResponseMessage response;
+            try
+            {
+                response = await httpClient.PostAsJsonAsync(
                 "/api/embeddings",
                 new { model = "nomic-embed-text", prompt = text },
                 cancellationToken);
+            }
+            catch(HttpRequestException)
+            {
+                if (attempt >= maxRetries)
+                    throw;
+                await Task.Delay(delay, cancellationToken);
+                delay *= 2;
+                continue;
+            }
+            
 
             if (response.IsSuccessStatusCode)
             {
