@@ -13,26 +13,6 @@ services:
       retries: 12
       start_period: 10s
 
-  notion-ingest:
-    build:
-      context: .
-      dockerfile: NotionVectorStore.Ingest/Dockerfile
-    depends_on:
-      qdrant:
-        condition: service_healthy
-    environment:
-      - NOTION_TOKEN=${NOTION_TOKEN}
-      - NOTION_DATABASE_IDS=${NOTION_DATABASE_IDS:-}
-      - NOTION_PAGE_IDS=${NOTION_PAGE_IDS:-}
-      - OLLAMA_BASE_URL=http://host.docker.internal:11434
-      - QDRANT_URL=http://qdrant:6333
-      - CHUNK_SIZE=200
-      - CHUNK_OVERLAP=20
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    profiles:
-      - ingest
-
   notion-mcp:
     build:
       context: .
